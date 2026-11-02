@@ -87,9 +87,8 @@ size_t gba_memory_type_absolute_address(gba_t* gba,uint8_t memory_type,uint32_t 
                 return -1;
             }
         case gba_memory_sram_type:
-            relative_address &= gba_cartridge_sram_address_mask;
-            if(relative_address < gba->cartridge.sram_length){
-                return relative_address;
+            if(gba->cartridge.sram_length > 0){
+                return relative_address & gba->cartridge.sram_address_mask;
             }
             else{
                 return -1;

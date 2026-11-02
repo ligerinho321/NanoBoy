@@ -22,6 +22,8 @@ void gba_palette_viewer_t::init(gba_t* _gba,SDL_Renderer* renderer){
 }
 
 void gba_palette_viewer_t::uninit(){
+    gba_ppu_remove_handler(gba,&ppu_handler);
+    
     bg_palette.uninit();
     obj_palette.uninit();
 }
@@ -125,11 +127,8 @@ void gba_palette_viewer_t::render_tooltip_color(gba_palette_panel_t& palette,int
 
         int index = row * 16 + col;
 
-        uint16_t color = palette.colors[index] & 0x7FFF;
-
-        SDL_Color rgb555 = unpack_rgb555(color);
-
-        SDL_Color rgb888 = rgb555_to_rgb888(rgb555);
+        uint16_t color15 = palette.colors15[index] & 0x7FFF;
+        SDL_Color color32 = palette.colors32[index];
 
         // Index
         ImGui::TableNextRow();
@@ -143,35 +142,35 @@ void gba_palette_viewer_t::render_tooltip_color(gba_palette_panel_t& palette,int
         ImGui::TableNextColumn();
         ImGui::TextUnformatted("Value");
         ImGui::TableNextColumn();
-        ImGui::Text("$%04X",color);
+        ImGui::Text("$%04X",color15);
 
         // Red
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::TextUnformatted("Red");
         ImGui::TableNextColumn();
-        ImGui::Text("$%02X",rgb555.r);
+        ImGui::Text("$%02X",(color15 >> 0x00) & 0x1F);
 
         // Green
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::TextUnformatted("Green");
         ImGui::TableNextColumn();
-        ImGui::Text("$%02X",rgb555.g);
+        ImGui::Text("$%02X",(color15 >> 0x05) & 0x1F);
 
         // Blue
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::TextUnformatted("Blue");
         ImGui::TableNextColumn();
-        ImGui::Text("$%02X",rgb555.b);
+        ImGui::Text("$%02X",(color15 >> 0x0A) & 0x1F);
 
         // Hex code
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::TextUnformatted("Hex Code");
         ImGui::TableNextColumn();
-        ImGui::Text("#%02X%02X%02X",rgb888.r,rgb888.g,rgb888.b);
+        ImGui::Text("#%02X%02X%02X",color32.r,color32.g,color32.b);
 
         ImGui::EndTable();
     }
@@ -292,15 +291,19 @@ void gba_palette_viewer_t::render(){
 
             ImGui::SeparatorText("View Options");
             
+            uint8_t v_step = 1;
+
             ImGui::SetNextItemWidth(input_scalar_width);
-            if(ImGui::InputScalar("Refresh On Scanline",ImGuiDataType_U8,&ppu_handler.scanline,&input_scalar_step,&input_scalar_step_fast)){
+            if(ImGui::InputScalar("Refresh On Scanline",ImGuiDataType_U8,&ppu_handler.scanline,&v_step)){
                 if(ppu_handler.scanline >= gba_scanlines){
                     ppu_handler.scanline = gba_scanlines - 1;
                 }
             }
 
+            uint16_t h_step = 1;
+
             ImGui::SetNextItemWidth(input_scalar_width);
-            if(ImGui::InputScalar("Refresh On Cycle",ImGuiDataType_U8,&ppu_handler.cycle,&input_scalar_step,&input_scalar_step_fast)){
+            if(ImGui::InputScalar("Refresh On Cycle",ImGuiDataType_U16,&ppu_handler.cycle,&h_step)){
                 if(ppu_handler.cycle >= gba_scanline_cycles){
                     ppu_handler.cycle = gba_scanline_cycles - 1;
                 }

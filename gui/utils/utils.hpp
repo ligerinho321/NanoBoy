@@ -289,21 +289,15 @@ const char* get_time_formated(time_t time);
 void clear_texture(SDL_Texture* texture,int height);
 
 
-inline SDL_Color unpack_rgb555(uint16_t color){
+inline SDL_Color rgb15_to_rgba32(uint16_t color){
+    uint8_t r5 = (color >> 0x00) & 0x1F;
+    uint8_t g5 = (color >> 0x05) & 0x1F;
+    uint8_t b5 = (color >> 0x0A) & 0x1F;
     return (SDL_Color){
-        .r = (uint8_t)((color >> 0x00) & 0x1F),
-        .g = (uint8_t)((color >> 0x05) & 0x1F),
-        .b = (uint8_t)((color >> 0x0A) & 0x1F),
-        .a = 0
-    };
-}
-
-inline SDL_Color rgb555_to_rgb888(SDL_Color rgb555){
-    return (SDL_Color){
-        .r = (uint8_t)((rgb555.r << 0x03) | (rgb555.r >> 0x02)),
-        .g = (uint8_t)((rgb555.g << 0x03) | (rgb555.g >> 0x02)),
-        .b = (uint8_t)((rgb555.b << 0x03) | (rgb555.b >> 0x02)),
-        .a = 0
+        .r = (uint8_t)((r5 << 0x03) | (r5 >> 0x02)),
+        .g = (uint8_t)((g5 << 0x03) | (g5 >> 0x02)),
+        .b = (uint8_t)((b5 << 0x03) | (b5 >> 0x02)),
+        .a = 0xFF
     };
 }
 

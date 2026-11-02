@@ -30,12 +30,12 @@ typedef struct _gba_ppu_lcd_status_t {
 
 typedef struct _gba_ppu_bg_control_t {
     uint8_t priority : 2;
-    uint8_t char_base_block : 2;
+    uint8_t tile_base_block : 2;
     bool mosaic_enabled : 1;
-    bool color : 1;
-    uint8_t screen_base_block : 5;
+    bool color_depth : 1;
+    uint8_t map_base_block : 5;
     bool wraparound : 1;
-    uint8_t screen_size : 2;
+    uint8_t map_size : 2;
 } gba_ppu_bg_control_t;
 
 typedef struct _gba_ppu_bg_scroll_t {

@@ -11,7 +11,12 @@ void gba_palette_panel_t::uninit(){
 }
 
 void gba_palette_panel_t::update_data(const uint8_t* src){
-    memcpy(colors,src,sizeof(colors));
+
+    memcpy(colors15,src,sizeof(colors15));
+
+    for(int i = 0; i < 256; ++i){
+        colors32[i] = rgb15_to_rgba32(colors15[i]);
+    }
 }
 
 void gba_palette_panel_t::update_texture(){
@@ -22,14 +27,15 @@ void gba_palette_panel_t::update_texture(){
     for(int row = 0; row < 16; ++row){
         for(int col = 0; col < 16; ++col){
 
-            SDL_Color color = rgb555_to_rgb888(unpack_rgb555(colors[row * 16 + col]));
+            SDL_Color color = colors32[row * 16 + col];
 
             for(int y = 0; y < 8; ++y){
                 for(int x = 0; x < 8; ++x){
-                    uint8_t* pixel = pixels + (row * 8 + y) * pitch + (col * 8 + x) * 3;
+                    uint8_t* pixel = pixels + (row * 8 + y) * pitch + (col * 8 + x) * 4;
                     pixel[0] = color.r;
                     pixel[1] = color.g;
                     pixel[2] = color.b;
+                    pixel[3] = color.a;
                 }
             }
         }
@@ -40,5 +46,6 @@ void gba_palette_panel_t::update_texture(){
 
 void gba_palette_panel_t::clear(){
     clear_texture(texture,texture_height);
-    memset(colors,0x00,sizeof(colors));
+    memset(colors15,0x00,sizeof(colors15));
+    memset(colors32,0x00,sizeof(colors32));
 }

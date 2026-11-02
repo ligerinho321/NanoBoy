@@ -34,13 +34,11 @@ private:
     bool show_tile_grid = false;
     bool show_scroll_overlay = false;
 
-    float tilemap_scale = image_min_scale;
+    float scale = image_min_scale;
 
     ImVec2 tilemap_size{0.0f,0.0f};
 
     float input_scalar_width = 0.0f;
-    int input_scalar_step = 1;
-    int input_scalar_step_fast = 100;
 
     bool cgb_mode = false;
     bool tiledata_area = false;
@@ -49,7 +47,13 @@ private:
     bg_palette_t bg_palette;
     uint8_t vram[gb_vram_length] = {0};
 
-    gb_ppu_handler_t callback_handler = {ppu_callback,this,gb_vblank_scanline,0,nullptr};
+    gb_ppu_handler_t ppu_handler = {
+        .callback = ppu_callback,
+        .userdata = this,
+        .scanline = gb_vblank_scanline,
+        .cycle = 0,
+        .next = nullptr
+    };
 
     bool open = false;
 
@@ -66,8 +70,8 @@ private:
     void render_tilemap(const char* str_id);
 
     void update_tilemap_size(){
-        tilemap_size.x = gb_tilemap_viewer_t::texture_width * tilemap_scale;
-        tilemap_size.y = gb_tilemap_viewer_t::texture_height * tilemap_scale;
+        tilemap_size.x = gb_tilemap_viewer_t::texture_width * scale;
+        tilemap_size.y = gb_tilemap_viewer_t::texture_height * scale;
     }
     
 public:

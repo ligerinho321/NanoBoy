@@ -36,13 +36,13 @@ void gb_object_viewer_t::init(gb_t* _gb,SDL_Renderer* _renderer){
 void gb_object_viewer_t::uninit(){
     obj_palette.uninit();
     
-    gb_ppu_remove_handler(gb,&callback_handler);
+    gb_ppu_remove_handler(gb,&ppu_handler);
 
     SDL_DestroyTexture(bg_texture);
 }
 
 
-void gb_object_viewer_t::callback(void* data){
+void gb_object_viewer_t::ppu_callback(void* data){
     gb_object_viewer_t* object_viewer = (gb_object_viewer_t*)data;
     gb_t* gb = object_viewer->gb;
 
@@ -516,17 +516,21 @@ void gb_object_viewer_t::render(){
 
             render_oam_table();
 
+            uint8_t v_step = 1;
+
             ImGui::SetNextItemWidth(input_scalar_width);
-            if(ImGui::InputScalar("Refresh On Scanline",ImGuiDataType_U8,&callback_handler.scanline,&input_scalar_step,&input_scalar_step_fast)){
-                if(callback_handler.scanline >= gb_scanlines){
-                    callback_handler.scanline = gb_scanlines - 1;
+            if(ImGui::InputScalar("Refresh On Scanline",ImGuiDataType_U8,&ppu_handler.scanline,&v_step)){
+                if(ppu_handler.scanline >= gb_scanlines){
+                    ppu_handler.scanline = gb_scanlines - 1;
                 }
             }
 
+            uint16_t h_step = 1;
+
             ImGui::SetNextItemWidth(input_scalar_width);
-            if(ImGui::InputScalar("Refresh On Cycle",ImGuiDataType_U16,&callback_handler.cycle,&input_scalar_step,&input_scalar_step_fast)){
-                if(callback_handler.cycle >= gb_scanline_cycles){
-                    callback_handler.cycle = gb_scanline_cycles - 1;
+            if(ImGui::InputScalar("Refresh On Cycle",ImGuiDataType_U16,&ppu_handler.cycle,&h_step)){
+                if(ppu_handler.cycle >= gb_scanline_cycles){
+                    ppu_handler.cycle = gb_scanline_cycles - 1;
                 }
             }
 
@@ -568,9 +572,9 @@ void gb_object_viewer_t::set_open(bool _open) noexcept {
     open = _open;
 
     if(open){
-        gb_ppu_add_handler(gb,&callback_handler);
+        gb_ppu_add_handler(gb,&ppu_handler);
     }
     else{
-        gb_ppu_remove_handler(gb,&callback_handler);
+        gb_ppu_remove_handler(gb,&ppu_handler);
     }
 }

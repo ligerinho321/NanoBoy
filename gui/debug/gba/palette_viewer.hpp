@@ -19,8 +19,6 @@ private:
 
     float palette_scale = image_min_scale;
 
-    int input_scalar_step = 1;
-    int input_scalar_step_fast = 100;
     float input_scalar_width = 0.0f;
 
     bool show_grid = false;

@@ -16,8 +16,6 @@ private:
     obj_palette_t obj_palette;
 
     float input_scalar_width = 0.0f;
-    int input_scalar_step = 1;
-    int input_scalar_step_fast = 100;
 
     uint32_t border_color = 0;
     uint32_t border_hovered_color = 0;

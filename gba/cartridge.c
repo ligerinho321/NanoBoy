@@ -2,6 +2,7 @@
 #include "gba.h"
 
 static const char* gba_cartridge_backup_id[] = {
+    "NONE",
     "EEPROM_V",
     "SRAM_V",
     "FLASH512_V",
@@ -23,24 +24,53 @@ bool gba_cartridge_load(gba_cartridge_t* cartridge,uint8_t* rom,size_t length){
 
     cartridge->rom = rom;
     cartridge->rom_length = length;
+    cartridge->backup_type = gba_cartridge_get_backup_type(rom,length);
+
+    switch(cartridge->backup_type){
+        case gba_cartridge_eeprom_backup:
+            if(cartridge->rom_length >= 0x1000000){
+                cartridge->eeprom_address = 0x0DFFFF00;
+                cartridge->eeprom_mask = 0xFFFFFF00;
+            }
+            else{
+                cartridge->eeprom_address = 0x0D000000;
+                cartridge->eeprom_mask = 0xFF000000;
+            }
+            break;
+        case gba_cartridge_sram_backup:{
+
+            cartridge->sram = (uint8_t*)malloc(0x8000);
+
+            if(cartridge->sram != NULL){
+
+                // Segundo a ROM de teste sram.gba a memoria não incializada está preenchida com 0xFF
+                memset(cartridge->sram,0xFF,0x8000);
+
+                cartridge->sram_length = 0x8000;
+                cartridge->sram_address_mask = 0x7FFF;
+            }
+            else{
+                gba_printf_errno(malloc);
+            }
+            break;
+        }
+        case gba_cartridge_flash_backup:
+        case gba_cartridge_flash512_backup:{
+            // 64Kbytes
+            gba_flash_init(&cartridge->flash,0x10000,0x1CC2);
+            break;
+        }
+        case gba_cartridge_flash1m_backup:{
+            // 128Kbytes
+            gba_flash_init(&cartridge->flash,0x20000,0x09C2);
+            break;
+        }
+    }
 
     printf("Game Title: %.12s\n",cartridge->rom + 0xA0);
     printf("Game Code: %.4s\n",cartridge->rom + 0xAC);
     printf("Maker Code: %.2s\n",cartridge->rom + 0xB0);
-
-    for(int i = 0; i < gba_cartridge_backup_id_count; ++i){
-        
-        size_t length = strlen(gba_cartridge_backup_id[i]);
-
-        for(size_t j = 0; j < cartridge->rom_length; j += sizeof(uint32_t)){
-
-            if(j + length > cartridge->rom_length) break;
-
-            if(!memcmp(cartridge->rom + j,gba_cartridge_backup_id[i],length)){
-                printf("Backup Type: %s\n",gba_cartridge_backup_id[i]);
-            }
-        }
-    }
+    printf("Backup Type: %s\n",gba_cartridge_backup_id[cartridge->backup_type]);
 
     return true;
     
@@ -56,6 +86,36 @@ void gba_cartridge_unload(gba_cartridge_t* cartridge){
         cartridge->rom = NULL;
     }
     cartridge->rom_length = 0;
+
+    if(cartridge->sram != NULL){
+        free(cartridge->sram);
+        cartridge->sram = NULL;
+    }
+    cartridge->sram_length = 0;
+
+    gba_flash_uninit(&cartridge->flash);
+
+    gba_eeprom_uninit(&cartridge->eeprom);
+}
+
+
+uint8_t gba_cartridge_get_backup_type(uint8_t* rom,size_t length){
+
+    for(uint8_t i = 1; i < gba_cartridge_backup_id_count; ++i){
+        
+        size_t str_len = strlen(gba_cartridge_backup_id[i]);
+
+        for(size_t j = 0; j < length; j += sizeof(uint32_t)){
+
+            if(j + str_len > length) break;
+
+            if(!memcmp(rom + j,gba_cartridge_backup_id[i],str_len)){
+                return i;
+            }
+        }
+    }
+
+    return gba_cartridge_none_backup;
 }
 
 
@@ -110,7 +170,12 @@ bool gba_cartridge_verify_header_checksum(const uint8_t* rom){
 
 static void gba_cartridge_write_rom_raw(gba_cartridge_t* cartridge,uint8_t value,uint32_t address){
 
-    if(address >= 0x08000064 && address <= 0x08000069){
+    if(cartridge->backup_type == gba_cartridge_eeprom_backup && (address & cartridge->eeprom_mask) == cartridge->eeprom_mask){
+        if(!(address & 0x01)){
+            gba_eeprom_write(&cartridge->eeprom,value & 0x01);
+        }
+    }
+    else if(address >= 0x08000064 && address <= 0x08000069){
         switch(address){
             // Data
             case 0x08000064: cartridge->io.data = value & 0x0F; break;
@@ -127,7 +192,20 @@ static void gba_cartridge_write_rom_raw(gba_cartridge_t* cartridge,uint8_t value
 
 static uint8_t gba_cartridge_read_rom_raw(gba_cartridge_t* cartridge,uint32_t address){
 
-    if(cartridge->io.read_enabled && address >= 0x08000064 && address <= 0x08000069){
+    if(cartridge->backup_type == gba_cartridge_eeprom_backup && (address & cartridge->eeprom_mask) == cartridge->eeprom_address){
+        
+        // TODO: What is read in the most significant bits? An open bus?
+        
+        uint8_t open_bus = cartridge->gba->memory.bus.b[address & 0x03];
+
+        if(address & 0x01){
+            return open_bus;
+        }
+        else{
+            return (open_bus & 0xFE) | gba_eeprom_read(&cartridge->eeprom);
+        }
+    }
+    else if(cartridge->io.read_enabled && address >= 0x08000064 && address <= 0x08000069){
         switch(address){
             case 0x08000064: return cartridge->io.data & 0x0F;
             case 0x08000065: return 0x00;
@@ -246,16 +324,45 @@ gba_word_t gba_cartridge_read_rom_word(gba_cartridge_t* cartridge,uint32_t addre
 }
 
 
-
 static void gba_cartridge_write_sram_raw(gba_cartridge_t* cartridge,uint8_t value,uint32_t address){
-    gba_unused(cartridge);
-    gba_unused(value);
-    gba_unused(address);
+
+    switch(cartridge->backup_type){
+        case gba_cartridge_sram_backup:{
+            if(cartridge->sram_length > 0){
+                cartridge->sram[address & cartridge->sram_address_mask] = value;
+            }
+            break;
+        }
+        case gba_cartridge_flash_backup:
+        case gba_cartridge_flash512_backup:
+        case gba_cartridge_flash1m_backup:{
+            if(cartridge->flash.length > 0){
+                gba_flash_write(&cartridge->flash,value,address);
+            }
+            break;
+        }
+    }
 }
 
 static uint8_t gba_cartridge_read_sram_raw(gba_cartridge_t* cartridge,uint32_t address){
-    gba_unused(cartridge);
-    gba_unused(address);
+    switch(cartridge->backup_type){
+        case gba_cartridge_sram_backup:{
+            if(cartridge->sram_length > 0){
+                return cartridge->sram[address & cartridge->sram_address_mask];
+            }
+            break;
+        }
+        case gba_cartridge_flash_backup:
+        case gba_cartridge_flash512_backup:
+        case gba_cartridge_flash1m_backup:{
+            if(cartridge->flash.length > 0){
+                return gba_flash_read(&cartridge->flash,address);
+            }
+            break;
+        }
+    }
+
+    // Segundo a ROM de teste none.gba ler a região da SRAM sem nada mapeado retorna 0xFF
     return 0xFF;
 }
 
@@ -311,4 +418,8 @@ void gba_cartridge_reset(gba_cartridge_t* cartridge){
     cartridge->io.data = 0x00;
     cartridge->io.direction = 0x00;
     cartridge->io.read_enabled = false;
+
+    gba_flash_reset(&cartridge->flash);
+
+    gba_eeprom_reset(&cartridge->eeprom);
 }

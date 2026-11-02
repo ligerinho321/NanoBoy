@@ -65,7 +65,13 @@ private:
     uint32_t grid_color = 0;
     uint32_t border_hovered_color = 0;
 
-    gb_ppu_handler_t callback_handler = {ppu_callback,this,gb_vblank_scanline,0,nullptr};
+    gb_ppu_handler_t ppu_handler = {
+        .callback = ppu_callback,
+        .userdata = this,
+        .scanline = gb_vblank_scanline,
+        .cycle = 0,
+        .next = nullptr
+    };
 
     bool open = false;
 

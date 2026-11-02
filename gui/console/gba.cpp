@@ -6,11 +6,13 @@ gba_console_t::gba_console_t(nanoboy_t* _nanoboy):console_t(_nanoboy){
     gba_keypad_set_callback(gba,keypad_callback,nanoboy);
 
     memory_viewer.init(gba);
+    tilemap_viewer.init(gba,nanoboy->renderer);
     palette_viewer.init(gba,nanoboy->renderer);
 }
 
 gba_console_t::~gba_console_t(){
 
+    tilemap_viewer.uninit();
     palette_viewer.uninit();
 
     gba_delete(gba);
@@ -160,5 +162,6 @@ void gba_console_t::execute_frame(){
 
 void gba_console_t::render_imgui_windows(){
     memory_viewer.render();
+    tilemap_viewer.render();
     palette_viewer.render();
 }

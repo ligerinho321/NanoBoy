@@ -12,8 +12,6 @@ static const int layouts_count = sizeof(layouts) / sizeof(layouts[0]);
 static const size_t address_offset_step = 1;
 static const int columns_step = 2;
 static const int rows_step = 2;
-static const uint8_t refresh_on_scanline_step = 1;
-static const uint16_t refresh_on_cycle_step = 1;
 
 
 void gb_tile_viewer_t::init(gb_t* _gb,SDL_Renderer* _renderer){
@@ -50,7 +48,7 @@ void gb_tile_viewer_t::uninit(){
     bg_palette.uninit();
     obj_palette.uninit();
 
-    gb_ppu_remove_handler(gb,&callback_handler);
+    gb_ppu_remove_handler(gb,&ppu_handler);
 
     SDL_DestroyTexture(texture);
 }
@@ -621,17 +619,21 @@ void gb_tile_viewer_t::render(){
                 update_data_length();
             }
 
+            uint8_t v_step = 1;
+
             ImGui::SetNextItemWidth(input_scalar_width);
-            if(ImGui::InputScalar("Refresh On Scanline",ImGuiDataType_U8,&callback_handler.scanline,&refresh_on_scanline_step)){
-                if(callback_handler.scanline >= gb_scanlines){
-                    callback_handler.scanline = gb_scanlines - 1;
+            if(ImGui::InputScalar("Refresh On Scanline",ImGuiDataType_U8,&ppu_handler.scanline,&v_step)){
+                if(ppu_handler.scanline >= gb_scanlines){
+                    ppu_handler.scanline = gb_scanlines - 1;
                 }
             }
 
+            uint16_t h_step = 1;
+
             ImGui::SetNextItemWidth(input_scalar_width);
-            if(ImGui::InputScalar("Refresh On Cycle",ImGuiDataType_U16,&callback_handler.cycle,&refresh_on_cycle_step)){
-                if(callback_handler.cycle >= gb_scanline_cycles){
-                    callback_handler.cycle = gb_scanline_cycles - 1;
+            if(ImGui::InputScalar("Refresh On Cycle",ImGuiDataType_U16,&ppu_handler.cycle,&h_step)){
+                if(ppu_handler.cycle >= gb_scanline_cycles){
+                    ppu_handler.cycle = gb_scanline_cycles - 1;
                 }
             }
 
@@ -668,9 +670,9 @@ void gb_tile_viewer_t::set_open(bool _open) noexcept {
     open = _open;
 
     if(open){
-        gb_ppu_add_handler(gb,&callback_handler);
+        gb_ppu_add_handler(gb,&ppu_handler);
     }
     else{
-        gb_ppu_remove_handler(gb,&callback_handler);
+        gb_ppu_remove_handler(gb,&ppu_handler);
     }
 }

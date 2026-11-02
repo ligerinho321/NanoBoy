@@ -43,7 +43,7 @@ void gb_tilemap_viewer_t::uninit(){
 
     bg_palette.uninit();
 
-    gb_ppu_remove_handler(gb,&callback_handler);
+    gb_ppu_remove_handler(gb,&ppu_handler);
 
     SDL_DestroyTexture(tilemap_texture[0]);
     SDL_DestroyTexture(tilemap_texture[1]);
@@ -149,24 +149,25 @@ void gb_tilemap_viewer_t::update_tilemap_texture(uint8_t map_index){
 void gb_tilemap_viewer_t::event(){
     if(!ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows)) return;
 
-    if(ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Equal) && tilemap_scale < image_max_scale){
-        ++tilemap_scale;
+    if(ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Equal) && scale < image_max_scale){
+        ++scale;
         update_tilemap_size();
     }
-    else if(ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Minus) && tilemap_scale > image_min_scale){
-        --tilemap_scale;
+    else if(ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Minus) && scale > image_min_scale){
+        --scale;
         update_tilemap_size();
     }
-
-    ImGuiIO& io = ImGui::GetIO();
-    if(io.KeyCtrl){
-        if(io.MouseWheel > 0.0f && tilemap_scale < image_max_scale){
-            ++tilemap_scale;
-            update_tilemap_size();
-        }
-        else if(io.MouseWheel < 0.0f && tilemap_scale > image_min_scale){
-            --tilemap_scale;
-            update_tilemap_size();
+    else{
+        ImGuiIO& io = ImGui::GetIO();
+        if(io.KeyCtrl){
+            if(io.MouseWheel > 0.0f && scale < image_max_scale){
+                ++scale;
+                update_tilemap_size();
+            }
+            else if(io.MouseWheel < 0.0f && scale > image_min_scale){
+                --scale;
+                update_tilemap_size();
+            }
         }
     }
 }
@@ -180,14 +181,14 @@ void gb_tilemap_viewer_t::render_grid(ImVec2 tilemap_start,ImVec2 tilemap_end){
         draw_list->AddLineH(
             tilemap_start.x,
             tilemap_end.x,
-            tilemap_start.y + row * gb_tile_size * tilemap_scale,
+            tilemap_start.y + row * gb_tile_size * scale,
             grid_color
         );
     }
 
     for(int col = 0; col < gb_tilemap_columns + 1; ++col){
         draw_list->AddLineV(
-            tilemap_start.x + col * gb_tile_size * tilemap_scale,
+            tilemap_start.x + col * gb_tile_size * scale,
             tilemap_start.y,
             tilemap_end.y,
             grid_color
@@ -208,27 +209,27 @@ void gb_tilemap_viewer_t::render_scroll_overlay(ImVec2 tilemap_start,ImVec2 tile
         
         min.x = tilemap_start.x;
         min.y = tilemap_start.y;
-        max.x = min.x + (scx_right - 255) * tilemap_scale;
-        max.y = min.y + (scy_bottom - 255) * tilemap_scale;
+        max.x = min.x + (scx_right - 255) * scale;
+        max.y = min.y + (scy_bottom - 255) * scale;
         draw_list->AddRectFilled(min,max,scroll_overlay_background_color);
         draw_list->AddRect(min,max,scroll_overlay_border_color);
 
-        min.x = tilemap_start.x + scx * tilemap_scale;
+        min.x = tilemap_start.x + scx * scale;
         min.y = tilemap_start.y;
         max.x = tilemap_end.x;
-        max.y = min.y + (scy_bottom - 255) * tilemap_scale;
+        max.y = min.y + (scy_bottom - 255) * scale;
         draw_list->AddRectFilled(min,max,scroll_overlay_background_color);
         draw_list->AddRect(min,max,scroll_overlay_border_color);
 
         min.x = tilemap_start.x;
-        min.y = tilemap_start.y + scy * tilemap_scale;
-        max.x = min.x + (scx_right - 255) * tilemap_scale;
+        min.y = tilemap_start.y + scy * scale;
+        max.x = min.x + (scx_right - 255) * scale;
         max.y = tilemap_end.y;
         draw_list->AddRectFilled(min,max,scroll_overlay_background_color);
         draw_list->AddRect(min,max,scroll_overlay_border_color);
 
-        min.x = tilemap_start.x + scx * tilemap_scale;
-        min.y = tilemap_start.y + scy * tilemap_scale;
+        min.x = tilemap_start.x + scx * scale;
+        min.y = tilemap_start.y + scy * scale;
         max = tilemap_end;
         draw_list->AddRectFilled(min,max,scroll_overlay_background_color);
         draw_list->AddRect(min,max,scroll_overlay_border_color);
@@ -236,41 +237,41 @@ void gb_tilemap_viewer_t::render_scroll_overlay(ImVec2 tilemap_start,ImVec2 tile
     else if(scx_right > 255){
 
         min.x = tilemap_start.x;
-        min.y = tilemap_start.y + scy * tilemap_scale;
-        max.x = tilemap_start.x + (scx_right - 255) * tilemap_scale;
-        max.y = min.y + 144 * tilemap_scale;
+        min.y = tilemap_start.y + scy * scale;
+        max.x = tilemap_start.x + (scx_right - 255) * scale;
+        max.y = min.y + 144 * scale;
         draw_list->AddRectFilled(min,max,scroll_overlay_background_color);
         draw_list->AddRect(min,max,scroll_overlay_border_color);
 
-        min.x = tilemap_start.x + scx * tilemap_scale;
-        min.y = tilemap_start.y + scy * tilemap_scale;
+        min.x = tilemap_start.x + scx * scale;
+        min.y = tilemap_start.y + scy * scale;
         max.x = tilemap_end.x;
-        max.y = min.y + 144 * tilemap_scale;
+        max.y = min.y + 144 * scale;
         draw_list->AddRectFilled(min,max,scroll_overlay_background_color);
         draw_list->AddRect(min,max,scroll_overlay_border_color);
     }
     else if(scy_bottom > 255){
 
-        min.x = tilemap_start.x + scx * tilemap_scale;
+        min.x = tilemap_start.x + scx * scale;
         min.y = tilemap_start.y;
-        max.x = min.x + 160 * tilemap_scale;
-        max.y = tilemap_start.y + (scy_bottom - 255) * tilemap_scale;
+        max.x = min.x + 160 * scale;
+        max.y = tilemap_start.y + (scy_bottom - 255) * scale;
         draw_list->AddRectFilled(min,max,scroll_overlay_background_color);
         draw_list->AddRect(min,max,scroll_overlay_border_color);
 
-        min.x = tilemap_start.x + scx * tilemap_scale;
-        min.y = tilemap_start.y + scy * tilemap_scale;
-        max.x = min.x + 160 * tilemap_scale;
+        min.x = tilemap_start.x + scx * scale;
+        min.y = tilemap_start.y + scy * scale;
+        max.x = min.x + 160 * scale;
         max.y = tilemap_end.y;
         draw_list->AddRectFilled(min,max,scroll_overlay_background_color);
         draw_list->AddRect(min,max,scroll_overlay_border_color);
     }
     else{
 
-        min.x = tilemap_start.x + scx * tilemap_scale;
-        min.y = tilemap_start.y + scy * tilemap_scale;
-        max.x = min.x + 160 * tilemap_scale;
-        max.y = min.y + 144 * tilemap_scale;
+        min.x = tilemap_start.x + scx * scale;
+        min.y = tilemap_start.y + scy * scale;
+        max.x = min.x + 160 * scale;
+        max.y = min.y + 144 * scale;
         draw_list->AddRectFilled(min,max,scroll_overlay_background_color);
         draw_list->AddRect(min,max,scroll_overlay_border_color);
     }
@@ -477,7 +478,7 @@ void gb_tilemap_viewer_t::render_tilemap(const char* str_id){
 
             ImVec2 mouse = ImGui::GetMousePos();
 
-            float tile_size = gb_tile_size * tilemap_scale;
+            float tile_size = gb_tile_size * scale;
 
             uint8_t col = (uint8_t)((mouse.x - tilemap_start.x) / tile_size);
             uint8_t row = (uint8_t)((mouse.y - tilemap_start.y) / tile_size);
@@ -546,23 +547,27 @@ void gb_tilemap_viewer_t::render(){
 
             ImGui::SeparatorText("View Options");
             
+            uint8_t v_step = 1;
+
             ImGui::SetNextItemWidth(input_scalar_width);
-            if(ImGui::InputScalar("Refresh On Scanline",ImGuiDataType_U8,&callback_handler.scanline,&input_scalar_step,&input_scalar_step_fast)){
-                if(callback_handler.scanline >= gb_scanlines){
-                    callback_handler.scanline = gb_scanlines - 1;
+            if(ImGui::InputScalar("Refresh On Scanline",ImGuiDataType_U8,&ppu_handler.scanline,&v_step)){
+                if(ppu_handler.scanline >= gb_scanlines){
+                    ppu_handler.scanline = gb_scanlines - 1;
                 }
             }
 
+            uint16_t h_step = 1;
+
             ImGui::SetNextItemWidth(input_scalar_width);
-            if(ImGui::InputScalar("Refresh On Cycle",ImGuiDataType_U16,&callback_handler.cycle,&input_scalar_step,&input_scalar_step_fast)){
-                if(callback_handler.cycle >= gb_scanline_cycles){
-                    callback_handler.cycle = gb_scanline_cycles - 1;
+            if(ImGui::InputScalar("Refresh On Cycle",ImGuiDataType_U16,&ppu_handler.cycle,&h_step)){
+                if(ppu_handler.cycle >= gb_scanline_cycles){
+                    ppu_handler.cycle = gb_scanline_cycles - 1;
                 }
             }
 
             ImGui::Checkbox("Show Tile Grid",&show_tile_grid);
 
-            ImGui::Checkbox("Shwo Scroll Overlay",&show_scroll_overlay);
+            ImGui::Checkbox("Show Scroll Overlay",&show_scroll_overlay);
 
             ImGui::EndTable();
         }
@@ -595,9 +600,9 @@ void gb_tilemap_viewer_t::set_open(bool _open) noexcept {
     open = _open;
 
     if(open){
-        gb_ppu_add_handler(gb,&callback_handler);
+        gb_ppu_add_handler(gb,&ppu_handler);
     }
     else{
-        gb_ppu_remove_handler(gb,&callback_handler);
+        gb_ppu_remove_handler(gb,&ppu_handler);
     }
 }

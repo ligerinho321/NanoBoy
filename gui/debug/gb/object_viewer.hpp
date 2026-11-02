@@ -77,8 +77,6 @@ private:
     bool show_outline = true;
 
     float input_scalar_width = 0.0f;
-    int input_scalar_step = 1;
-    int input_scalar_step_fast = 100;
 
     ImVec2 oam_table_size{0.0f,0.0f};
 
@@ -103,11 +101,17 @@ private:
     std::array<object_t*,gb_oam_objects> objects_sorted;
     object_t* oam_table_object_hovered = nullptr;
 
-    gb_ppu_handler_t callback_handler = {callback,this,gb_vblank_scanline,0,nullptr};
+    gb_ppu_handler_t ppu_handler = {
+        .callback = ppu_callback,
+        .userdata = this,
+        .scanline = gb_vblank_scanline,
+        .cycle = 0,
+        .next = nullptr
+    };
 
     bool open = false;
 
-    static void callback(void* data);
+    static void ppu_callback(void* data);
 
     
     void load_bg_texture();

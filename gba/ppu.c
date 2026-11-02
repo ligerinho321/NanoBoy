@@ -178,31 +178,31 @@ static inline uint8_t gba_ppu_read_lcd_status_msb(gba_ppu_t* ppu){
 
 static inline void gba_ppu_write_bg_control_lsb(gba_ppu_bg_control_t* control,uint8_t value){
     control->priority = value & 0x03;
-    control->char_base_block = (value >> 0x02) & 0x03;
+    control->tile_base_block = (value >> 0x02) & 0x03;
     control->mosaic_enabled = (value & 0x40) != 0x00;
-    control->color = (value & 0x80) != 0x00;
+    control->color_depth = (value & 0x80) != 0x00;
 }
 
 static inline uint8_t gba_ppu_read_bg_control_lsb(gba_ppu_bg_control_t* control){
     return (
         (control->priority & 0x03) |
-        ((control->char_base_block & 0x03) << 0x02) |
+        ((control->tile_base_block & 0x03) << 0x02) |
         (control->mosaic_enabled ? 0x40 : 0x00) |
-        (control->color ? 0x80 : 0x00)
+        (control->color_depth ? 0x80 : 0x00)
     );
 }
 
 static inline void gba_ppu_write_bg_control_msb(gba_ppu_bg_control_t* control,uint8_t value){
-    control->screen_base_block = value & 0x1F;
+    control->map_base_block = value & 0x1F;
     control->wraparound = (value & 0x20) != 0x00;
-    control->screen_size = (value >> 0x06) & 0x03;
+    control->map_size = (value >> 0x06) & 0x03;
 }
 
 static inline uint8_t gba_ppu_read_bg_control_msb(gba_ppu_bg_control_t* control){
     return (
-        (control->screen_base_block & 0x1F) |
+        (control->map_base_block & 0x1F) |
         (control->wraparound ? 0x20 : 0x00) |
-        ((control->screen_size & 0x03) << 0x06)
+        ((control->map_size & 0x03) << 0x06)
     );
 }
 
@@ -602,15 +602,18 @@ gba_word_t gba_ppu_read_cram_word(gba_ppu_t* ppu,uint32_t address){
 
 
 void gba_ppu_write_vram_byte(gba_ppu_t* ppu,uint8_t value,uint32_t address){
-    gba_unused(value);
-
     address &= gba_vram_address_mask;
-
+    address &= ~0x01;
+    
     if(address >= gba_vram_length) address = 0x10000 + (address & 0x7FFF);
 
     gba_clock(ppu->gba,1);
 
-    printf("Write byte in VRAM not supported\n");
+    if((address < 0x10000) || (ppu->lcd_control.bg_mode >= 3 && address < 0x14000)){
+
+        ppu->vram[address | 0x00] = value;
+        ppu->vram[address | 0x01] = value;
+    }
 }
 
 gba_word_t gba_ppu_read_vram_byte(gba_ppu_t* ppu,uint32_t address){

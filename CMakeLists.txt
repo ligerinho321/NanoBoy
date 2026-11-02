@@ -97,6 +97,8 @@ target_sources(
     gba/cartridge.c
     gba/cpu.c
     gba/dma.c
+    gba/eeprom.c
+    gba/flash.c
     gba/gba.c
     gba/interrupt.c
     gba/keypad.c
@@ -150,6 +152,7 @@ target_sources(
     gui/debug/gba/memory_viewer.cpp
     gui/debug/gba/palette_panel.cpp
     gui/debug/gba/palette_viewer.cpp
+    gui/debug/gba/tilemap_viewer.cpp
 
     gui/debug/memory_viewer_base.cpp
     

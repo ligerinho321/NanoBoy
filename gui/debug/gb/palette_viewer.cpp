@@ -180,15 +180,19 @@ void gb_palette_viewer_t::render(){
             ImGui::EndTable();
         }
 
+        uint8_t v_step = 1;
+
         ImGui::SetNextItemWidth(input_scalar_width);
-        if(ImGui::InputScalar("Refresh On Scanline",ImGuiDataType_U8,&ppu_handler.scanline,&input_scalar_step,&input_scalar_step_fast)){
+        if(ImGui::InputScalar("Refresh On Scanline",ImGuiDataType_U8,&ppu_handler.scanline,&v_step)){
             if(ppu_handler.scanline >= gb_scanlines){
                 ppu_handler.scanline = gb_scanlines - 1;
             }
         }
 
+        uint16_t h_step = 1;
+
         ImGui::SetNextItemWidth(input_scalar_width);
-        if(ImGui::InputScalar("Refresh On Cycle",ImGuiDataType_U16,&ppu_handler.cycle,&input_scalar_step,&input_scalar_step_fast)){
+        if(ImGui::InputScalar("Refresh On Cycle",ImGuiDataType_U16,&ppu_handler.cycle,&h_step)){
             if(ppu_handler.cycle >= gb_scanline_cycles){
                 ppu_handler.cycle = gb_scanline_cycles - 1;
             }
