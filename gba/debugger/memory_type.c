@@ -102,7 +102,7 @@ size_t gba_memory_type_absolute_address(gba_t* gba,uint8_t memory_type,uint32_t 
 void gba_memory_type_write_byte(gba_t* gba,uint8_t memory_type,uint8_t value,size_t address){
     switch(memory_type){
         case gba_memory_cpu_type:{
-            // TODO
+            gba_memory_poke_byte(&gba->memory,value,address);
             break;
         }
         case gba_memory_bios_type:{
@@ -143,8 +143,7 @@ void gba_memory_type_write_byte(gba_t* gba,uint8_t memory_type,uint8_t value,siz
 uint8_t gba_memory_type_read_byte(gba_t* gba,uint8_t memory_type,size_t address){
     switch(memory_type){
         case gba_memory_cpu_type:{
-            // TODO
-            return 0x00;
+            return gba_memory_peek_byte(&gba->memory,address);
         }
         case gba_memory_bios_type:{
             return gba->boot.data[address % gba_boot_length];
@@ -180,7 +179,7 @@ uint8_t gba_memory_type_read_byte(gba_t* gba,uint8_t memory_type,size_t address)
 void gba_memory_type_write(gba_t* gba,uint8_t memory_type,size_t address,uint8_t* src,size_t length){
     switch(memory_type){
         case gba_memory_cpu_type:{
-            // TODO
+            while(length--) gba_memory_poke_byte(&gba->memory,*src++,address++);
             break;
         }
         case gba_memory_bios_type:{
@@ -231,7 +230,7 @@ void gba_memory_type_write(gba_t* gba,uint8_t memory_type,size_t address,uint8_t
 void gba_memory_type_read(gba_t* gba,uint8_t memory_type,size_t address,uint8_t* dst,size_t length){
     switch(memory_type){
         case gba_memory_cpu_type:{
-            // TODO
+            while(length--) *dst++ = gba_memory_peek_byte(&gba->memory,address++);
             break;
         }
         case gba_memory_bios_type:{
@@ -292,7 +291,35 @@ void gba_memory_type_import(gba_t* gba,uint8_t memory_type,const char* path){
 void gba_memory_type_export(gba_t* gba,uint8_t memory_type,const char* path){
     switch(memory_type){
         case gba_memory_cpu_type:{
-            // TODO
+            FILE* file = fopen(path,"wb");
+
+            if(!file){
+                gba_printf_errno(fopen);
+                return;
+            }
+
+            size_t address = 0;
+
+#ifdef _WIN32
+            _lock_file(file);
+
+            while(address < gba_bus_length){
+                _fputc_nolock(gba_memory_peek_byte(&gba->memory,address++),file);
+            }
+
+            _unlock_file(file);
+#else
+            flockfile(file);
+
+            while(address < gba_bus_length){
+                fputc_unlocked(gba_memory_peek_byte(&gba->memory,address++),file);
+            }
+
+            funlockfile(file);
+#endif
+
+            fclose(file);
+            
             break;
         }
         case gba_memory_bios_type:{

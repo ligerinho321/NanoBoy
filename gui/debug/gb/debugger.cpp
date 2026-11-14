@@ -1,11 +1,5 @@
 #include <gui/debug/gb/debugger.hpp>
 
-static const char* breakpoint_popup_names[] = {
-    "Add Breakpoint",
-    "Edit Breakpoint"
-};
-
-
 void gb_debugger_t::init(gb_t* _gb){
     gb = _gb;
     update_breakpoint_popup_size_constraints();
@@ -82,27 +76,30 @@ void gb_debugger_t::update_breakpoint_max_address(){
     breakpoint_max_address_text_width = ImGui::CalcTextSize(breakpoint_max_address_text).x;
 }
 
-void gb_debugger_t::open_breakpoint_popup(uint8_t type){
-    breakpoint_popup_type = type;
+
+void gb_debugger_t::open_breakpoint_popup(bool edit){
+    breakpoint_popup_edit = edit;
     request_open_breakpoint_popup = true;
 
-    if(type == breakpoint_popup_type_t::breakpoint_popup_add_type){
-        temp_breakpoint.enabled = false;
-        temp_breakpoint.memory_type = gb_memory_cpu_type;
-        temp_breakpoint.address = 0;
-    }
-    else{
+    if(edit){
         temp_breakpoint.enabled = breakpoint_selected->enabled;
         temp_breakpoint.memory_type = breakpoint_selected->memory_type;
         temp_breakpoint.address = breakpoint_selected->address;
     }
+    else{    
+        temp_breakpoint.enabled = false;
+        temp_breakpoint.memory_type = gb_memory_cpu_type;
+        temp_breakpoint.address = 0;
+    }
 }
 
+
 void gb_debugger_t::render_breakpoint_popup(){
+
     if(request_open_breakpoint_popup){
         request_open_breakpoint_popup = false;
 
-        ImGui::OpenPopup(breakpoint_popup_names[breakpoint_popup_type]);
+        ImGui::OpenPopup(breakpoint_popup_edit ? "Edit Breakpoint" : "Add Breakpoint");
         
         breakpoint_popup_open = true;
 
@@ -123,7 +120,7 @@ void gb_debugger_t::render_breakpoint_popup(){
     ImGui::SetNextWindowPos(breakpoint_popup_start_pos,ImGuiCond_Appearing,ImVec2(0.5f,0.5f));
 
 
-    if(!ImGui::BeginPopupModal(breakpoint_popup_names[breakpoint_popup_type],&breakpoint_popup_open)) return;
+    if(!ImGui::BeginPopupModal(breakpoint_popup_edit ? "Edit Breakpoint" : "Add Breakpoint",&breakpoint_popup_open)) return;
 
 
     ImGuiStyle& style = ImGui::GetStyle();
@@ -140,8 +137,8 @@ void gb_debugger_t::render_breakpoint_popup(){
     if(ImGui::BeginCombo("##MemoryTypeCombo",gb_memory_type_names[temp_breakpoint.memory_type])){
         for(int i = 0; i < gb_memory_type_count; ++i){
             if(
-                (i == gb_memory_rom_type && !gb_memory_type_length(gb,gb_memory_rom_type)) ||
-                (i == gb_memory_ram_type && !gb_memory_type_length(gb,gb_memory_ram_type))
+                (i == gb_memory_rom_type && !gb->cartridge.rom_length) ||
+                (i == gb_memory_ram_type && !gb->cartridge.ram_length)
             ){
                 continue;
             }
@@ -194,11 +191,11 @@ void gb_debugger_t::render_breakpoint_popup(){
     ImGui::SetCursorPosX((ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x) - (ok_button_width + cancel_button_width + style.ItemSpacing.x));
 
     if(ImGui::Button(ok)){
-        if(breakpoint_popup_type == breakpoint_popup_type_t::breakpoint_popup_add_type){
-            add_breakpoint();
+        if(breakpoint_popup_edit){
+            edit_breakpoint();
         }
         else{
-            edit_breakpoint();
+            add_breakpoint();
         }
         breakpoint_popup_open = false;
     }
@@ -215,19 +212,17 @@ void gb_debugger_t::render_breakpoint_popup(){
 void gb_debugger_t::render_breakpoints(){
     ImGui::SeparatorText("Breakpoints");
 
-    if(ImGui::Button("Add")) open_breakpoint_popup(breakpoint_popup_type_t::breakpoint_popup_add_type);
+    if(ImGui::Button("Add")) open_breakpoint_popup(false);
 
     ImGui::SameLine();
 
     ImGui::BeginDisabled(breakpoint_selected == nullptr);
 
-    if(ImGui::Button("Edit")) open_breakpoint_popup(breakpoint_popup_type_t::breakpoint_popup_edit_type);
+    if(ImGui::Button("Edit")) open_breakpoint_popup(true);
 
     ImGui::SameLine();
 
-    if(ImGui::Button("Delete")){
-        delete_breakpoint();
-    }
+    if(ImGui::Button("Delete")) delete_breakpoint();
 
     ImGui::EndDisabled();
 

@@ -516,16 +516,12 @@ void gba_ppu_write_cram_byte(gba_ppu_t* ppu,uint8_t value,uint32_t address){
     address &= gba_cram_address_mask;
     address &= ~0x01;
 
-    gba_clock(ppu->gba,1);
-
     ppu->cram[address | 0x00] = value;
     ppu->cram[address | 0x01] = value;
 }
 
 gba_word_t gba_ppu_read_cram_byte(gba_ppu_t* ppu,uint32_t address){
     address &= gba_cram_address_mask;
-
-    gba_clock(ppu->gba,1);
 
     gba_word_t value = {0};
 
@@ -542,8 +538,6 @@ void gba_ppu_write_cram_halfword(gba_ppu_t* ppu,gba_halfword_t value,uint32_t ad
     address &= gba_cram_address_mask;
     address &= ~0x01;
 
-    gba_clock(ppu->gba,1);
-
     ppu->cram[address | 0x00] = value.b[0];
     ppu->cram[address | 0x01] = value.b[1];
 }
@@ -551,8 +545,6 @@ void gba_ppu_write_cram_halfword(gba_ppu_t* ppu,gba_halfword_t value,uint32_t ad
 gba_word_t gba_ppu_read_cram_halfword(gba_ppu_t* ppu,uint32_t address){
     address &= gba_cram_address_mask;
     address &= ~0x01;
-
-    gba_clock(ppu->gba,1);
 
     gba_word_t value = {0};
 
@@ -569,13 +561,8 @@ void gba_ppu_write_cram_word(gba_ppu_t* ppu,gba_word_t value,uint32_t address){
     address &= gba_cram_address_mask;
     address &= ~0x03;
 
-    gba_clock(ppu->gba,1);
-
     ppu->cram[address | 0x00] = value.b[0];
     ppu->cram[address | 0x01] = value.b[1];
-
-    gba_clock(ppu->gba,1);
-
     ppu->cram[address | 0x02] = value.b[2];
     ppu->cram[address | 0x03] = value.b[3];
 }
@@ -586,13 +573,8 @@ gba_word_t gba_ppu_read_cram_word(gba_ppu_t* ppu,uint32_t address){
 
     gba_word_t value = {0};
 
-    gba_clock(ppu->gba,1);
-
     value.b[0] = ppu->cram[address | 0x00];
     value.b[1] = ppu->cram[address | 0x01];
-
-    gba_clock(ppu->gba,1);
-
     value.b[2] = ppu->cram[address | 0x02];
     value.b[3] = ppu->cram[address | 0x03];
 
@@ -607,8 +589,6 @@ void gba_ppu_write_vram_byte(gba_ppu_t* ppu,uint8_t value,uint32_t address){
     
     if(address >= gba_vram_length) address = 0x10000 + (address & 0x7FFF);
 
-    gba_clock(ppu->gba,1);
-
     if((address < 0x10000) || (ppu->lcd_control.bg_mode >= 3 && address < 0x14000)){
 
         ppu->vram[address | 0x00] = value;
@@ -620,8 +600,6 @@ gba_word_t gba_ppu_read_vram_byte(gba_ppu_t* ppu,uint32_t address){
     address &= gba_vram_address_mask;
     
     if(address >= gba_vram_length) address = 0x10000 + (address & 0x7FFF);
-
-    gba_clock(ppu->gba,1);
 
     gba_word_t value = {0};
 
@@ -641,8 +619,6 @@ void gba_ppu_write_vram_halfword(gba_ppu_t* ppu,gba_halfword_t value,uint32_t ad
 
     address &= ~0x01;
 
-    gba_clock(ppu->gba,1);
-
     ppu->vram[address | 0x00] = value.b[0];
     ppu->vram[address | 0x01] = value.b[1];
 }
@@ -653,8 +629,6 @@ gba_word_t gba_ppu_read_vram_halfword(gba_ppu_t* ppu,uint32_t address){
     if(address >= gba_vram_length) address = 0x10000 + (address & 0x7FFF);
 
     address &= ~0x01;
-
-    gba_clock(ppu->gba,1);
 
     gba_word_t value = {0};
 
@@ -674,13 +648,8 @@ void gba_ppu_write_vram_word(gba_ppu_t* ppu,gba_word_t value,uint32_t address){
 
     address &= ~0x03;
 
-    gba_clock(ppu->gba,1);
-
     ppu->vram[address | 0x00] = value.b[0];
     ppu->vram[address | 0x01] = value.b[1];
-
-    gba_clock(ppu->gba,1);
-
     ppu->vram[address | 0x02] = value.b[2];
     ppu->vram[address | 0x03] = value.b[3];
 }
@@ -694,13 +663,8 @@ gba_word_t gba_ppu_read_vram_word(gba_ppu_t* ppu,uint32_t address){
 
     gba_word_t value = {0};
 
-    gba_clock(ppu->gba,1);
-
     value.b[0] = ppu->vram[address | 0x00];
     value.b[1] = ppu->vram[address | 0x01];
-
-    gba_clock(ppu->gba,1);
-
     value.b[2] = ppu->vram[address | 0x02];
     value.b[3] = ppu->vram[address | 0x03];
 
@@ -710,19 +674,15 @@ gba_word_t gba_ppu_read_vram_word(gba_ppu_t* ppu,uint32_t address){
 
 
 void gba_ppu_write_oam_byte(gba_ppu_t* ppu,uint8_t value,uint32_t address){
+    gba_unused(ppu);
     gba_unused(value);
-    
-    address &= gba_oam_address_mask;
-
-    gba_clock(ppu->gba,1);
+    gba_unused(address);
 
     // 8-bit writes to OAM are ignored
 }
 
 gba_word_t gba_ppu_read_oam_byte(gba_ppu_t* ppu,uint32_t address){
     address &= gba_oam_address_mask;
-
-    gba_clock(ppu->gba,1);
 
     gba_word_t value = {0};
 
@@ -739,8 +699,6 @@ void gba_ppu_write_oam_halfword(gba_ppu_t* ppu,gba_halfword_t value,uint32_t add
     address &= gba_oam_address_mask;
     address &= ~0x01;
 
-    gba_clock(ppu->gba,1);
-
     ppu->oam[address | 0x00] = value.b[0];
     ppu->oam[address | 0x01] = value.b[1];
 }
@@ -748,8 +706,6 @@ void gba_ppu_write_oam_halfword(gba_ppu_t* ppu,gba_halfword_t value,uint32_t add
 gba_word_t gba_ppu_read_oam_halfword(gba_ppu_t* ppu,uint32_t address){
     address &= gba_oam_address_mask;
     address &= ~0x01;
-
-    gba_clock(ppu->gba,1);
 
     gba_word_t value = {0};
 
@@ -766,8 +722,6 @@ void gba_ppu_write_oam_word(gba_ppu_t* ppu,gba_word_t value,uint32_t address){
     address &= gba_oam_address_mask;
     address &= ~0x03;
 
-    gba_clock(ppu->gba,1);
-
     ppu->oam[address | 0x00] = value.b[0];
     ppu->oam[address | 0x01] = value.b[1];
     ppu->oam[address | 0x02] = value.b[2];
@@ -777,8 +731,6 @@ void gba_ppu_write_oam_word(gba_ppu_t* ppu,gba_word_t value,uint32_t address){
 gba_word_t gba_ppu_read_oam_word(gba_ppu_t* ppu,uint32_t address){
     address &= gba_oam_address_mask;
     address &= ~0x03;
-
-    gba_clock(ppu->gba,1);
 
     gba_word_t value = {0};
 

@@ -399,7 +399,7 @@ void screen_t::render_menu_bar(){
 
 void screen_t::render_floating(){
 
-    if(!_floating) return;
+    if(!_floating || !nanoboy->console || !nanoboy->console->screen_texture) return;
 
     ImGui::SetNextWindowSizeConstraints(floating_min_size,floating_max_size);
 

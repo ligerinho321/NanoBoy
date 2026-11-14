@@ -2,6 +2,7 @@
 
 #include <gui/console/console.hpp>
 
+#include <gui/debug/gba/debugger.hpp>
 #include <gui/debug/gba/memory_viewer.hpp>
 #include <gui/debug/gba/tilemap_viewer.hpp>
 #include <gui/debug/gba/palette_viewer.hpp>
@@ -10,6 +11,7 @@ class gba_console_t : public console_t {
 private:
     gba_t* gba = nullptr;
 
+    gba_debugger_t debugger;
     gba_memory_viewer_t memory_viewer;
     gba_tilemap_viewer_t tilemap_viewer;
     gba_palette_viewer_t palette_viewer;
@@ -70,7 +72,7 @@ public:
     
 
     void open_debugger() override {
-
+        debugger.set_open(true);
     }
 
     void open_register_viewer() override {

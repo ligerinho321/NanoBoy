@@ -247,6 +247,7 @@ void gba_palette_viewer_t::render(){
 
     if(!gba->cartridge_inserted){
         set_open(false);
+        return;
     }
 
     bool _open = open;

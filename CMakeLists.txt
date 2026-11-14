@@ -89,6 +89,8 @@ target_sources(
     NanoBoy
     PRIVATE
 
+    gba/debugger/breakpoint_manager.c
+    gba/debugger/disassembler.c
     gba/debugger/memory_type.c
     
     gba/apu.c
@@ -104,6 +106,7 @@ target_sources(
     gba/keypad.c
     gba/memory.c
     gba/ppu.c
+    gba/prefetch.c
     gba/serial.c
     gba/thumb.c
     gba/timer.c
@@ -149,6 +152,7 @@ target_sources(
     gui/debug/gb/tilemap_viewer.cpp
     gui/debug/gb/wave_form.cpp
 
+    gui/debug/gba/debugger.cpp
     gui/debug/gba/memory_viewer.cpp
     gui/debug/gba/palette_panel.cpp
     gui/debug/gba/palette_viewer.cpp

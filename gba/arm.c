@@ -2,120 +2,156 @@
 #include "cpu.h"
 #include "gba.h"
 
-gba_cpu_arm_instruction_callback_t arm_table[4096] = {NULL};
+gba_cpu_arm_callback_t gba_cpu_arm_table[4096] = {NULL};
+uint8_t gba_arm_category[4096] = {0};
 
 
-void gba_cpu_arm_init_table(){
+void gba_init_arm_table(){
 
     for(int i = 0; i < 4096; ++i){
-        arm_table[i] = gba_cpu_arm_undefined;
+        gba_cpu_arm_table[i] = gba_cpu_arm_undefined;
+        gba_arm_category[i] = gba_arm_undefined;
     }
     
     // Data Processing
     // ----_00xx_xxxx_----_----_----_xxxx_----
     for(int i = 0; i <= 0x3FF; ++i){
-        arm_table[i] = gba_cpu_arm_data_processing;
+        gba_cpu_arm_table[i] = gba_cpu_arm_data_processing;
+        gba_arm_category[i] = gba_arm_data_processing;
     }
 
     // Undefined
     // ----_000x_xxxx_----_----_----_1xx1_----
     for(int i = 0; i <= 0x7F; ++i){
-        arm_table[((i & 0x7C) << 0x02) | 0x08 | ((i & 0x03) << 0x01) | 0x01] = gba_cpu_arm_undefined;
+        int index = ((i & 0x7C) << 0x02) | 0x08 | ((i & 0x03) << 0x01) | 0x01;
+        gba_cpu_arm_table[index] = gba_cpu_arm_undefined;
+        gba_arm_category[index] = gba_arm_undefined;
     }
 
     // Undefined (TST,TEQ,CMP,CMN !S)
     // ----_00x1_0xx0_----_----_----_xxxx_----
     for(int i = 0; i <= 0x7F; ++i){
-        arm_table[((i & 0x40) << 0x03) | 0x100 | ((i & 0x30) << 0x01) | (i & 0x0F)] = gba_cpu_arm_undefined;
+        int index = ((i & 0x40) << 0x03) | 0x100 | ((i & 0x30) << 0x01) | (i & 0x0F);
+        gba_cpu_arm_table[index] = gba_cpu_arm_undefined;
+        gba_arm_category[index] = gba_arm_undefined;
     }
 
     // MRS
     // ----_0001_0x00_----_----_----_0000_----
-    arm_table[0x100] = gba_cpu_arm_mrs;
-    arm_table[0x140] = gba_cpu_arm_mrs;
+    gba_cpu_arm_table[0x100] = gba_cpu_arm_mrs;
+    gba_arm_category[0x100] = gba_arm_mrs;
+
+    gba_cpu_arm_table[0x140] = gba_cpu_arm_mrs;
+    gba_arm_category[0x140] = gba_arm_mrs;
+
 
     // MSR Register
     // ----_0001_0x10_----_----_----_0000_----
-    arm_table[0x120] = gba_cpu_arm_msr;
-    arm_table[0x160] = gba_cpu_arm_msr;
+    gba_cpu_arm_table[0x120] = gba_cpu_arm_msr;
+    gba_arm_category[0x120] = gba_arm_msr;
+
+    gba_cpu_arm_table[0x160] = gba_cpu_arm_msr;
+    gba_arm_category[0x160] = gba_arm_msr;
+
 
     // MSR Immediate
     // ----_0011_0x10_----_----_----_xxxx_----
     for(int i = 0; i <= 0x1F; ++i){
-        arm_table[0x320 | ((i & 0x10) << 0x02) | (i & 0x0F)] = gba_cpu_arm_msr;
+        int index = 0x320 | ((i & 0x10) << 0x02) | (i & 0x0F);
+        gba_cpu_arm_table[index] = gba_cpu_arm_msr;
+        gba_arm_category[index] = gba_arm_msr;
     }
 
     // Multiply
     // ----_0000_00xx_----_----_----_1001_----
     for(int i = 0; i <= 0x03; ++i){
-        arm_table[(i << 0x04) | 0x09] = gba_cpu_arm_multiply;
+        int index = (i << 0x04) | 0x09;
+        gba_cpu_arm_table[index] = gba_cpu_arm_multiply;
+        gba_arm_category[index] = gba_arm_multiply;
     }
     
     //Multiply Long
     // ----_0000_1xxx_----_----_----_1001_----
     for(int i = 0; i <= 0x07; ++i){
-        arm_table[0x80 | (i << 0x04) | 0x09] = gba_cpu_arm_multiply_long;
+        int index = 0x80 | (i << 0x04) | 0x09;
+        gba_cpu_arm_table[index] = gba_cpu_arm_multiply_long;
+        gba_arm_category[index] = gba_arm_multiply_long;
     }
 
-    // Single Data Swap Word
-    // ----_0001_0000_----_----_----_1001_----
-    arm_table[0x109] = gba_cpu_arm_single_data_swap_word;
+    // Single Data Swap
+    // ----_0001_0x00_----_----_----_1001_----
+    gba_cpu_arm_table[0x109] = gba_cpu_arm_single_data_swap;
+    gba_arm_category[0x109] = gba_arm_single_data_swap;
 
-    // Single Data Swap Byte
-    // ----_0001_0100_----_----_----_1001_----
-    arm_table[0x149] = gba_cpu_arm_single_data_swap_byte;
-
+    gba_cpu_arm_table[0x149] = gba_cpu_arm_single_data_swap;
+    gba_arm_category[0x149] = gba_arm_single_data_swap;
 
     // Branch Exchange
     // ----_0001_0010_----_----_----_0001_----
-    arm_table[0x121] = gba_cpu_arm_branch_exchange;
+    gba_cpu_arm_table[0x121] = gba_cpu_arm_branch_exchange;
+    gba_arm_category[0x121] = gba_arm_branch_exchange;
 
 
     // Halfword Data Transfer S = 0 H = 1
     // ----_000x_xxxx_----_----_----_1011_----
     for(int i = 0; i <= 0x1F; ++i){
-        arm_table[(i << 4) | 0x0B] = gba_cpu_arm_halfword_data_transfer;
+        int index = (i << 4) | 0x0B;
+        gba_cpu_arm_table[index] = gba_cpu_arm_halfword_data_transfer;
+        gba_arm_category[index] = gba_arm_halfword_data_transfer;
     }
     // Halfword Data Transfer S = 1 H = 0
     // ----_000x_xxxx_----_----_----_1101_----
     for(int i = 0; i <= 0x1F; ++i){
-        arm_table[(i << 4) | 0x0D] = gba_cpu_arm_halfword_data_transfer;
+        int index = (i << 4) | 0x0D;
+        gba_cpu_arm_table[index] = gba_cpu_arm_halfword_data_transfer;
+        gba_arm_category[index] = gba_arm_halfword_data_transfer;
     }
     // Halfword Data Transfer S = 1 H = 1
     // ----_000x_xxxx_----_----_----_1111_----
     for(int i = 0; i <= 0x1F; ++i){
-        arm_table[(i << 4) | 0x0F] = gba_cpu_arm_halfword_data_transfer;
+        int index = (i << 4) | 0x0F;
+        gba_cpu_arm_table[index] = gba_cpu_arm_halfword_data_transfer;
+        gba_arm_category[index] = gba_arm_halfword_data_transfer;
     }
 
 
     //Single Data Transfer Immediate
     // ----_010x_xxxx_----_----_----_xxxx_----
     for(int i = 0; i <= 0x1FF; ++i){
-        arm_table[0x400 | i] = gba_cpu_arm_single_data_transfer;
+        int index = 0x400 | i;
+        gba_cpu_arm_table[index] = gba_cpu_arm_single_data_transfer;
+        gba_arm_category[index] = gba_arm_single_data_transfer;
     }
-
     //Single Data Transfer Register
     // ----_011x_xxxx_----_----_----_xxx0_----
     for(int i = 0; i <= 0xFF; ++i){
-        arm_table[0x600 | (i << 0x01)] = gba_cpu_arm_single_data_transfer;
+        int index = 0x600 | (i << 0x01);
+        gba_cpu_arm_table[index] = gba_cpu_arm_single_data_transfer;
+        gba_arm_category[index] = gba_arm_single_data_transfer;
     }
 
     // Block Data Transfer
     // ----_100x_xxxx_----_----_----_xxxx_----
     for(int i = 0; i <= 0x1FF; ++i){
-        arm_table[0x800 | i] = gba_cpu_arm_block_data_transfer;
+        int index = 0x800 | i;
+        gba_cpu_arm_table[index] = gba_cpu_arm_block_data_transfer;
+        gba_arm_category[index] = gba_arm_block_data_transfer;
     }
 
     // Branch and Branch Link
     // ----_101x_xxxx_----_----_----_xxxx_----
     for(int i = 0; i <= 0x1FF; ++i){
-        arm_table[0xA00 | i] = gba_cpu_arm_branch_and_branch_link;
+        int index = 0xA00 | i;
+        gba_cpu_arm_table[index] = gba_cpu_arm_branch_and_branch_link;
+        gba_arm_category[index] = gba_arm_branch_and_branch_link;
     }
 
     // SWI
     // ----_1111_xxxx_----_----_----_xxxx_----
     for(int i = 0; i <= 0xFF; ++i){
-        arm_table[0xF00 | i] = gba_cpu_arm_swi;
+        int index = 0xF00 | i;
+        gba_cpu_arm_table[index] = gba_cpu_arm_swi;
+        gba_arm_category[index] = gba_arm_swi;
     }
 }
 
@@ -290,12 +326,10 @@ void gba_cpu_arm_data_processing(gba_cpu_t* cpu,uint32_t opcode){
             gba_cpu_reload_pipeline(cpu);
         }
         else{
-            cpu->pipeline.access = gba_sequential_access;
             cpu->r[15] += 4;
         }
     }
     else{
-        cpu->pipeline.access = gba_sequential_access;
         cpu->r[15] += 4;
     }
 }
@@ -356,7 +390,6 @@ void gba_cpu_arm_msr(gba_cpu_t* cpu,uint32_t opcode){
         gba_cpu_set_cpsr(cpu,(value & mask) | (cpu->cpsr & ~mask));
     }
 
-    cpu->pipeline.access = gba_sequential_access;
     cpu->r[15] += 4;
 }
 
@@ -380,7 +413,6 @@ void gba_cpu_arm_mrs(gba_cpu_t* cpu,uint32_t opcode){
         gba_cpu_reload_pipeline(cpu);
     }
     else{
-        cpu->pipeline.access = gba_sequential_access;
         cpu->r[15] += 4;
     }
 }
@@ -397,7 +429,6 @@ void gba_cpu_arm_multiply(gba_cpu_t* cpu,uint32_t opcode){
     uint8_t rs = (opcode >> 8) & 15;
     uint8_t rm = opcode & 15;
 
-    cpu->pipeline.access = gba_sequential_access;
     cpu->r[15] += 4;
 
     uint32_t result = cpu->r[rm] * cpu->r[rs];
@@ -433,7 +464,6 @@ void gba_cpu_arm_multiply_long(gba_cpu_t* cpu,uint32_t opcode){
     uint8_t rs = (opcode >> 8) & 15;
     uint8_t rm = opcode & 15;
 
-    cpu->pipeline.access = gba_sequential_access;
     cpu->r[15] += 4;
     
     uint64_t result = 0;
@@ -469,22 +499,30 @@ void gba_cpu_arm_multiply_long(gba_cpu_t* cpu,uint32_t opcode){
 }
 
 
-void gba_cpu_arm_single_data_swap_byte(gba_cpu_t* cpu,uint32_t opcode){
+void gba_cpu_arm_single_data_swap(gba_cpu_t* cpu,uint32_t opcode){
     // Do not use R15 as an operand (Rn, Rd or Rm) in a SWP instruction
+    bool byte = opcode & (1 << 22);
     uint8_t rn = (opcode >> 16) & 15;
     uint8_t rd = (opcode >> 12) & 15;
     uint8_t rm = opcode & 15;
 
     // TODO: What is the value of Rn or Rm if R15 is used? Instruction +8 or +12?
-
-    cpu->pipeline.access = gba_sequential_access;
     cpu->r[15] += 4;
 
     uint32_t address = cpu->r[rn];
 
-    uint32_t value = gba_cpu_read_byte(cpu,address,gba_nonsequential_access);
+    uint32_t value = 0x00;
 
-    gba_cpu_write_byte(cpu,cpu->r[rm],address,gba_nonsequential_access);
+    if(byte){
+        value = gba_cpu_read_byte(cpu,address,gba_nonsequential_access);
+
+        gba_cpu_write_byte(cpu,cpu->r[rm],address,gba_nonsequential_access);
+    }
+    else{
+        value = gba_cpu_read_word_rotate(cpu,address,gba_nonsequential_access);
+
+        gba_cpu_write_word(cpu,cpu->r[rm],address,gba_nonsequential_access);
+    }
 
     gba_cpu_idle_cycle(cpu);
 
@@ -494,33 +532,6 @@ void gba_cpu_arm_single_data_swap_byte(gba_cpu_t* cpu,uint32_t opcode){
         gba_cpu_reload_pipeline(cpu);
     }
 }
-
-void gba_cpu_arm_single_data_swap_word(gba_cpu_t* cpu,uint32_t opcode){
-    // Do not use R15 as an operand (Rn, Rd or Rm) in a SWP instruction
-    uint8_t rn = (opcode >> 16) & 15;
-    uint8_t rd = (opcode >> 12) & 15;
-    uint8_t rm = opcode & 15;
-
-    // TODO: What is the value of Rn or Rm if R15 is used? Instruction +8 or +12?
-
-    cpu->pipeline.access = gba_sequential_access;
-    cpu->r[15] += 4;
-
-    uint32_t address = cpu->r[rn];
-
-    uint32_t value = gba_cpu_read_word_rotate(cpu,address,gba_nonsequential_access);
-
-    gba_cpu_write_word(cpu,cpu->r[rm],address,gba_nonsequential_access);
-
-    gba_cpu_idle_cycle(cpu);
-
-    cpu->r[rd] = value;
-
-    if(rd == 15){
-        gba_cpu_reload_pipeline(cpu);
-    }
-}
-
 
 void gba_cpu_arm_single_data_transfer(gba_cpu_t* cpu,uint32_t opcode){
     bool offset_register = opcode & (1 << 25);
@@ -576,8 +587,6 @@ void gba_cpu_arm_single_data_transfer(gba_cpu_t* cpu,uint32_t opcode){
 
     // When R15 is the source register (Rd) of a register store (STR) instruction, the stored
     // value will be address of the instruction plus 12.
-
-    cpu->pipeline.access = load ? gba_sequential_access : gba_nonsequential_access;
     cpu->r[15] += 4;
 
 
@@ -659,8 +668,6 @@ void gba_cpu_arm_block_data_transfer(gba_cpu_t* cpu,uint32_t opcode){
 
     // Whenever R15 is stored to memory the stored value is the address of the STM
     // instruction plus 12.
-
-    cpu->pipeline.access = load ? gba_sequential_access : gba_nonsequential_access;
     cpu->r[15] += 4;
 
 
@@ -730,7 +737,7 @@ void gba_cpu_arm_block_data_transfer(gba_cpu_t* cpu,uint32_t opcode){
 
 void gba_cpu_arm_halfword_data_transfer(gba_cpu_t* cpu,uint32_t opcode){
     bool pre = opcode & (1 << 24);
-    bool add_address = opcode & (1 << 23);
+    bool add_offset = opcode & (1 << 23);
     bool immediate_offset = opcode & (1 << 22);
     bool write_back = opcode & (1 << 21);
     bool load = opcode & (1 << 20);
@@ -753,15 +760,13 @@ void gba_cpu_arm_halfword_data_transfer(gba_cpu_t* cpu,uint32_t opcode){
     // from the address of the current instruction
     uint32_t address = cpu->r[rn];
 
-    if(!add_address) offset = -offset;
+    if(!add_offset) offset = -offset;
 
     if(pre) address += offset;
 
 
     // When R15 is the source register (Rd) of a Half-word store (STRH) instruction, the
     // stored address will be address of the instruction plus 12.
-
-    cpu->pipeline.access = load ? gba_sequential_access : gba_nonsequential_access;
     cpu->r[15] += 4;
 
 
@@ -790,9 +795,9 @@ void gba_cpu_arm_halfword_data_transfer(gba_cpu_t* cpu,uint32_t opcode){
             //STRH
             case 1: gba_cpu_write_halfword(cpu,cpu->r[rd],address,gba_nonsequential_access); break;
             //TODO: Whats?
-            case 2: break;
+            case 2: gba_cpu_idle_cycle(cpu); break;
             //TODO: Whats?
-            case 3: break;
+            case 3: gba_cpu_idle_cycle(cpu); break;
         }
 
         if(write_back || !pre){
@@ -839,6 +844,23 @@ void gba_cpu_arm_branch_and_branch_link(gba_cpu_t* cpu,uint32_t opcode){
 }
 
 
+void gba_cpu_arm_swi(gba_cpu_t* cpu,uint32_t opcode){
+    gba_unused(opcode);
+
+    cpu->spsr[gba_cpu_supervisor_bank] = cpu->cpsr | 0x10;
+
+    gba_cpu_set_mode(cpu,gba_cpu_supervisor_mode);
+
+    cpu->r[14] = cpu->r[15] - 4;
+
+    cpu->cpsr |= gba_cpu_irq_flag;
+
+    cpu->r[15] = gba_cpu_software_interrupt_vector;
+
+    gba_cpu_reload_pipeline(cpu);
+}
+
+
 void gba_cpu_arm_undefined(gba_cpu_t* cpu,uint32_t opcode){
     gba_unused(opcode);
 
@@ -853,23 +875,6 @@ void gba_cpu_arm_undefined(gba_cpu_t* cpu,uint32_t opcode){
     cpu->cpsr |= gba_cpu_irq_flag;
 
     cpu->r[15] = gba_cpu_undefined_vector;
-
-    gba_cpu_reload_pipeline(cpu);
-}
-
-
-void gba_cpu_arm_swi(gba_cpu_t* cpu,uint32_t opcode){
-    gba_unused(opcode);
-
-    cpu->spsr[gba_cpu_supervisor_bank] = cpu->cpsr | 0x10;
-
-    gba_cpu_set_mode(cpu,gba_cpu_supervisor_mode);
-
-    cpu->r[14] = cpu->r[15] - 4;
-
-    cpu->cpsr |= gba_cpu_irq_flag;
-
-    cpu->r[15] = gba_cpu_software_interrupt_vector;
 
     gba_cpu_reload_pipeline(cpu);
 }

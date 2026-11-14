@@ -228,21 +228,11 @@ static uint8_t gba_cartridge_read_rom_raw(gba_cartridge_t* cartridge,uint32_t ad
 }
 
 
-void gba_cartridge_write_rom_byte(gba_cartridge_t* cartridge,uint8_t value,uint32_t address,uint8_t access){
-    uint8_t (*table)[2] = cartridge->gba->memory.waitstate_table;
-    uint8_t page = (address >> 24) & 0x07;
-
-    gba_clock(cartridge->gba,table[page][access]);
-
+void gba_cartridge_write_rom_byte(gba_cartridge_t* cartridge,uint8_t value,uint32_t address){
     gba_cartridge_write_rom_raw(cartridge,value,address);
 }
 
-gba_word_t gba_cartridge_read_rom_byte(gba_cartridge_t* cartridge,uint32_t address,uint8_t access){
-    uint8_t (*table)[2] = cartridge->gba->memory.waitstate_table;
-    uint8_t page = (address >> 24) & 0x07;
-
-    gba_clock(cartridge->gba,table[page][access]);
-
+gba_word_t gba_cartridge_read_rom_byte(gba_cartridge_t* cartridge,uint32_t address){
     gba_word_t value = {0};
 
     value.b[0] = gba_cartridge_read_rom_raw(cartridge,address);
@@ -254,25 +244,15 @@ gba_word_t gba_cartridge_read_rom_byte(gba_cartridge_t* cartridge,uint32_t addre
 }
 
 
-void gba_cartridge_write_rom_halfword(gba_cartridge_t* cartridge,gba_halfword_t value,uint32_t address,uint8_t access){
-    uint8_t (*table)[2] = cartridge->gba->memory.waitstate_table;
-    uint8_t page = (address >> 24) & 0x07;
-
+void gba_cartridge_write_rom_halfword(gba_cartridge_t* cartridge,gba_halfword_t value,uint32_t address){
     address &= ~0x01;
-
-    gba_clock(cartridge->gba,table[page][access]);
 
     gba_cartridge_write_rom_raw(cartridge,value.b[0],address | 0x00);
     gba_cartridge_write_rom_raw(cartridge,value.b[1],address | 0x01);
 }
 
-gba_word_t gba_cartridge_read_rom_halfword(gba_cartridge_t* cartridge,uint32_t address,uint8_t access){
-    uint8_t (*table)[2] = cartridge->gba->memory.waitstate_table;
-    uint8_t page = (address >> 24) & 0x07;
-
+gba_word_t gba_cartridge_read_rom_halfword(gba_cartridge_t* cartridge,uint32_t address){
     address &= ~0x01;
-
-    gba_clock(cartridge->gba,table[page][access]);
 
     gba_word_t value = {0};
 
@@ -285,43 +265,28 @@ gba_word_t gba_cartridge_read_rom_halfword(gba_cartridge_t* cartridge,uint32_t a
 }
 
 
-void gba_cartridge_write_rom_word(gba_cartridge_t* cartridge,gba_word_t value,uint32_t address,uint8_t access){
-    uint8_t (*table)[2] = cartridge->gba->memory.waitstate_table;
-    uint8_t page = (address >> 24) & 0x07;
-
+void gba_cartridge_write_rom_word(gba_cartridge_t* cartridge,gba_word_t value,uint32_t address){
     address &= ~0x03;
-
-    gba_clock(cartridge->gba,table[page][access]);
 
     gba_cartridge_write_rom_raw(cartridge,value.b[0],address | 0x00);
     gba_cartridge_write_rom_raw(cartridge,value.b[1],address | 0x01);
-
-    gba_clock(cartridge->gba,table[page][gba_sequential_access]);
-
     gba_cartridge_write_rom_raw(cartridge,value.b[2],address | 0x02);
     gba_cartridge_write_rom_raw(cartridge,value.b[3],address | 0x03);
 }
 
-gba_word_t gba_cartridge_read_rom_word(gba_cartridge_t* cartridge,uint32_t address,uint8_t access){
-    uint8_t (*table)[2] = cartridge->gba->memory.waitstate_table;
-    uint8_t page = (address >> 24) & 0x07;
-
+gba_word_t gba_cartridge_read_rom_word(gba_cartridge_t* cartridge,uint32_t address){
     address &= ~0x03;
 
     gba_word_t value = {0};
 
-    gba_clock(cartridge->gba,table[page][access]);
-
     value.b[0] = gba_cartridge_read_rom_raw(cartridge,address | 0x00);
     value.b[1] = gba_cartridge_read_rom_raw(cartridge,address | 0x01);
-
-    gba_clock(cartridge->gba,table[page][gba_sequential_access]);
-
     value.b[2] = gba_cartridge_read_rom_raw(cartridge,address | 0x02);
     value.b[3] = gba_cartridge_read_rom_raw(cartridge,address | 0x03);
 
     return value;
 }
+
 
 
 static void gba_cartridge_write_sram_raw(gba_cartridge_t* cartridge,uint8_t value,uint32_t address){
@@ -367,21 +332,11 @@ static uint8_t gba_cartridge_read_sram_raw(gba_cartridge_t* cartridge,uint32_t a
 }
 
 
-void gba_cartridge_write_sram_byte(gba_cartridge_t* cartridge,uint8_t value,uint32_t address,uint8_t access){
-    uint8_t (*table)[2] = cartridge->gba->memory.waitstate_table;
-    uint8_t page = (address >> 24) & 0x07;
-
-    gba_clock(cartridge->gba,table[page][access]);
-
+void gba_cartridge_write_sram_byte(gba_cartridge_t* cartridge,uint8_t value,uint32_t address){
     gba_cartridge_write_sram_raw(cartridge,value,address);
 }
 
-gba_word_t gba_cartridge_read_sram_byte(gba_cartridge_t* cartridge,uint32_t address,uint8_t access){
-    uint8_t (*table)[2] = cartridge->gba->memory.waitstate_table;
-    uint8_t page = (address >> 24) & 0x07;
-
-    gba_clock(cartridge->gba,table[page][access]);
-
+gba_word_t gba_cartridge_read_sram_byte(gba_cartridge_t* cartridge,uint32_t address){
     gba_word_t value = {0};
 
     value.b[0] = gba_cartridge_read_sram_raw(cartridge,address);
@@ -391,27 +346,6 @@ gba_word_t gba_cartridge_read_sram_byte(gba_cartridge_t* cartridge,uint32_t addr
 
     return value;
 }
-
-
-void gba_cartridge_write_sram_halfword(gba_cartridge_t* cartridge,gba_halfword_t value,uint32_t address,uint8_t access){
-    uint8_t (*table)[2] = cartridge->gba->memory.waitstate_table;
-    uint8_t page = (address >> 24) & 0x07;
-
-    gba_clock(cartridge->gba,table[page][access]);
-
-    gba_cartridge_write_sram_raw(cartridge,value.b[address & 0x01],address);
-}
-
-
-void gba_cartridge_write_sram_word(gba_cartridge_t* cartridge,gba_word_t value,uint32_t address,uint8_t access){
-    uint8_t (*table)[2] = cartridge->gba->memory.waitstate_table;
-    uint8_t page = (address >> 24) & 0x07;
-
-    gba_clock(cartridge->gba,table[page][access]);
-
-    gba_cartridge_write_sram_raw(cartridge,value.b[address & 0x03],address);
-}
-
 
 
 void gba_cartridge_reset(gba_cartridge_t* cartridge){

@@ -2,128 +2,170 @@
 #include "cpu.h"
 #include "gba.h"
 
-gba_cpu_thumb_instruction_callback_t thumb_table[512] = {NULL};
+gba_cpu_thumb_callback_t gba_cpu_thumb_table[512] = {NULL};
+uint8_t gba_thumb_category[512] = {0};
 
-void gba_cpu_thumb_init_table(){
+
+void gba_init_thumb_table(){
 
     for(int i = 0; i < 512; ++i){
-        thumb_table[i] = gba_cpu_thumb_undefined;
+        gba_cpu_thumb_table[i] = gba_cpu_thumb_undefined;
+        gba_thumb_category[i] = gba_thumb_undefined;
     }
 
     // Move Shifted Register
     // 000x_xxxx_x--_----
     for(int i = 0; i <= 0x3F; ++i){
-        thumb_table[i] = gba_cpu_thumb_move_shifted_register;
+        gba_cpu_thumb_table[i] = gba_cpu_thumb_move_shifted_register;
+        gba_thumb_category[i] = gba_thumb_move_shifted_register;
     }
 
     // Add/Subtract
     // 0001_1xxx_x--_----
     for(int i = 0; i <= 0x0F; ++i){
-        thumb_table[0x30 | i] = gba_cpu_thumb_add_subtract;
+        int index = 0x30 | i;
+        gba_cpu_thumb_table[index] = gba_cpu_thumb_add_subtract;
+        gba_thumb_category[index] = gba_thumb_add_subtract;
     }
 
     // Move/Compare/Add/Subtract immediate
     // 001x_xxxx_x--_----
     for(int i = 0; i <= 0x3F; ++i){
-        thumb_table[0x40 | i] = gba_cpu_thumb_mov_cmp_add_sub_immediate;
+        int index = 0x40 | i;
+        gba_cpu_thumb_table[index] = gba_cpu_thumb_mov_cmp_add_sub_immediate;
+        gba_thumb_category[index] = gba_thumb_mov_cmp_add_sub_immediate;
     }
 
     // ALU operations
     // 0100_00xx_x--_----
     for(int i = 0; i <= 7; ++i){
-        thumb_table[0x80 | i] = gba_cpu_thumb_alu_operations;
+        int index = 0x80 | i;
+        gba_cpu_thumb_table[index] = gba_cpu_thumb_alu_operations;
+        gba_thumb_category[index] = gba_thumb_alu_operations;
     }
 
     // Hi Register Operations/Branch Exchange
     // 0100_01xx_x--_----
     for(int i = 0; i <= 7; ++i){
-        thumb_table[0x88 | i] = gba_cpu_thumb_hi_register_and_branch_exchange;
+        int index = 0x88 | i;
+        gba_cpu_thumb_table[index] = gba_cpu_thumb_hi_register_and_branch_exchange;
+        gba_thumb_category[index] = gba_thumb_hi_register_and_branch_exchange;
     }
 
 
     // PC-Relative Load
     // 0100_1xxx_x--_----
     for(int i = 0; i <= 0x0F; ++i){
-        thumb_table[0x90 | i] = gba_cpu_thumb_pc_relative_load;
+        int index = 0x90 | i;
+        gba_cpu_thumb_table[index] = gba_cpu_thumb_pc_relative_load;
+        gba_thumb_category[index] = gba_thumb_pc_relative_load;
     }
 
     // Load/Store With Register Offset
     // 0101_xx0x_x--_----
     for(int i = 0; i <= 0x0F; ++i){
-        thumb_table[0xA0 | ((i & 0x0C) << 0x01) | (i & 0x03)] = gba_cpu_thumb_load_store_with_register_offset;
+        int index = 0xA0 | ((i & 0x0C) << 0x01) | (i & 0x03);
+        gba_cpu_thumb_table[index] = gba_cpu_thumb_load_store_with_register_offset;
+        gba_thumb_category[index] = gba_thumb_load_store_with_register_offset;
     }
 
     // Load/Store Sign-Extended Byte/Halfword
     // 0101_xx1x_x--_----
     for(int i = 0; i <= 0x0F; ++i){
-        thumb_table[0xA0 | ((i & 0x0C) << 0x01) | 0x04 | (i & 3)] = gba_cpu_thumb_load_store_sign_extended_byte_halfword;
+        int index = 0xA0 | ((i & 0x0C) << 0x01) | 0x04 | (i & 3);
+        gba_cpu_thumb_table[index] = gba_cpu_thumb_load_store_sign_extended_byte_halfword;
+        gba_thumb_category[index] = gba_thumb_load_store_sign_extended_byte_halfword;
     }
 
     // Load/Store With Immediate Offset
     // 011x_xxxx_x--_----
     for(int i = 0; i <= 0x3F; ++i){
-        thumb_table[0xC0 | i] = gba_cpu_thumb_load_store_with_immediate_offset;
+        int index = 0xC0 | i;
+        gba_cpu_thumb_table[index] = gba_cpu_thumb_load_store_with_immediate_offset;
+        gba_thumb_category[index] = gba_thumb_load_store_with_immediate_offset;
     }
 
     // Load/Store Halfword
     // 1000_xxxx_x--_----
     for(int i = 0; i <= 0x1F; ++i){
-        thumb_table[0x100 | i] = gba_cpu_thumb_load_store_halfword;
+        int index = 0x100 | i;
+        gba_cpu_thumb_table[index] = gba_cpu_thumb_load_store_halfword;
+        gba_thumb_category[index] = gba_thumb_load_store_halfword;
     }
 
     // SP-Relative Load/Store
     // 1001_xxxx_x--_----
     for(int i = 0; i <= 0x1F; ++i){
-        thumb_table[0x120 | i] = gba_cpu_thumb_sp_relative_load_store;
+        int index = 0x120 | i;
+        gba_cpu_thumb_table[index] = gba_cpu_thumb_sp_relative_load_store;
+        gba_thumb_category[index] = gba_thumb_sp_relative_load_store;
     }
 
 
     // Load Address
     // 1010_xxxx_x--_----
     for(int i = 0; i <= 0x1F; ++i){
-        thumb_table[0x140 | i] = gba_cpu_thumb_load_address;
+        int index = 0x140 | i;
+        gba_cpu_thumb_table[index] = gba_cpu_thumb_load_address;
+        gba_thumb_category[index] = gba_thumb_load_address;
     }
 
     // Add Offset To Stack Pointer
     // 1011_0000_x--_----
-    thumb_table[0x160] = gba_cpu_thumb_add_offset_to_stack_pointer;
-    thumb_table[0x161] = gba_cpu_thumb_add_offset_to_stack_pointer;
+    gba_cpu_thumb_table[0x160] = gba_cpu_thumb_add_offset_to_stack_pointer;
+    gba_thumb_category[0x160] = gba_thumb_add_offset_to_stack_pointer;
+
+    gba_cpu_thumb_table[0x161] = gba_cpu_thumb_add_offset_to_stack_pointer;
+    gba_thumb_category[0x161] = gba_thumb_add_offset_to_stack_pointer;
 
 
     // Push/Pop Registers
     // 1011_x10x_x--_----
     for(int i = 0; i <= 7; ++i){
-        thumb_table[0x160 | ((i & 4) << 2) | 0x08 | (i & 3)] = gba_cpu_thumb_push_pop_registers;
+        int index = 0x160 | ((i & 4) << 2) | 0x08 | (i & 3);
+        gba_cpu_thumb_table[index] = gba_cpu_thumb_push_pop_registers;
+        gba_thumb_category[index] = gba_thumb_push_pop_registers;
     }
 
     // Multiple Load/Store
     // 1100_xxxx_x--_----
     for(int i = 0; i <= 0x1F; ++i){
-        thumb_table[0x180 | i] = gba_cpu_thumb_multiple_load_store;
+        int index = 0x180 | i;
+        gba_cpu_thumb_table[index] = gba_cpu_thumb_multiple_load_store;
+        gba_thumb_category[index] = gba_thumb_multiple_load_store;
     }
 
 
     // Conditional Branch
     // 1101_xxxx_x--_----
     for(int i = 0; i <= 0x1F; ++i){
-        thumb_table[0x1A0 | i] = gba_cpu_thumb_conditional_branch;
+        int index = 0x1A0 | i;
+        gba_cpu_thumb_table[index] = gba_cpu_thumb_conditional_branch;
+        gba_thumb_category[index] = gba_thumb_conditional_branch;
     }
 
     // SWI
     // 1101_1111_x--_----
-    thumb_table[0x1BE] = gba_cpu_thumb_swi;
-    thumb_table[0x1BF] = gba_cpu_thumb_swi;
+    gba_cpu_thumb_table[0x1BE] = gba_cpu_thumb_swi;
+    gba_thumb_category[0x1BE] = gba_thumb_swi;
+
+    gba_cpu_thumb_table[0x1BF] = gba_cpu_thumb_swi;
+    gba_thumb_category[0x1BF] = gba_thumb_swi;
 
     // Unconditional Branch
     // 1110_0xxx_x--_----
     for(int i = 0; i <= 0x0F; ++i){
-        thumb_table[0x1C0 | i] = gba_cpu_thumb_unconditional_branch;
+        int index = 0x1C0 | i;
+        gba_cpu_thumb_table[index] = gba_cpu_thumb_unconditional_branch;
+        gba_thumb_category[index] = gba_thumb_unconditional_branch;
     }
     
     // Long Branch With Link
     // 1111_xxxx_x--_----
     for(int i = 0; i <= 0x1F; ++i){
-        thumb_table[0x1E0 | i] = gba_cpu_thumb_long_branch_with_link;
+        int index = 0x1E0 | i;
+        gba_cpu_thumb_table[index] = gba_cpu_thumb_long_branch_with_link;
+        gba_thumb_category[index] = gba_thumb_long_branch_with_link;
     }
 }
 
@@ -159,7 +201,6 @@ void gba_cpu_thumb_move_shifted_register(gba_cpu_t* cpu,uint16_t opcode){
 
     cpu->r[rd] = result;
 
-    cpu->pipeline.access = gba_sequential_access;
     cpu->r[15] += 2;
 }
 
@@ -188,7 +229,6 @@ void gba_cpu_thumb_add_subtract(gba_cpu_t* cpu,uint16_t opcode){
             break;
     }
 
-    cpu->pipeline.access = gba_sequential_access;
     cpu->r[15] += 2;
 }
 
@@ -217,7 +257,6 @@ void gba_cpu_thumb_mov_cmp_add_sub_immediate(gba_cpu_t* cpu,uint16_t opcode){
             break;
     }
 
-    cpu->pipeline.access = gba_sequential_access;
     cpu->r[15] += 2;
 }
 
@@ -354,7 +393,6 @@ void gba_cpu_thumb_alu_operations(gba_cpu_t* cpu,uint16_t opcode){
         }
     }
 
-    cpu->pipeline.access = gba_sequential_access;
     cpu->r[15] += 2;
 }
 
@@ -376,7 +414,6 @@ void gba_cpu_thumb_hi_register_and_branch_exchange(gba_cpu_t* cpu,uint16_t opcod
                 gba_cpu_reload_pipeline(cpu);
             }
             else{
-                cpu->pipeline.access = gba_sequential_access;
                 cpu->r[15] += 2;
             }
             break;
@@ -385,7 +422,6 @@ void gba_cpu_thumb_hi_register_and_branch_exchange(gba_cpu_t* cpu,uint16_t opcod
         case 1:{
             gba_cpu_alu_arithmetic(cpu,cpu->r[rd],~cpu->r[rs],1,true);
 
-            cpu->pipeline.access = gba_sequential_access;
             cpu->r[15] += 2;
             break;
         }
@@ -397,7 +433,6 @@ void gba_cpu_thumb_hi_register_and_branch_exchange(gba_cpu_t* cpu,uint16_t opcod
                 gba_cpu_reload_pipeline(cpu);
             }
             else{
-                cpu->pipeline.access = gba_sequential_access;
                 cpu->r[15] += 2;
             }
             break;
@@ -430,7 +465,6 @@ void gba_cpu_thumb_pc_relative_load(gba_cpu_t* cpu,uint16_t opcode){
 
     gba_cpu_idle_cycle(cpu);
 
-    cpu->pipeline.access = gba_sequential_access;
     cpu->r[15] += 2;
 }
 
@@ -463,7 +497,6 @@ void gba_cpu_thumb_load_store_with_register_offset(gba_cpu_t* cpu,uint16_t opcod
             break;
     }
 
-    cpu->pipeline.access = (operation > 1) ? gba_sequential_access : gba_nonsequential_access;
     cpu->r[15] += 2;
 }
 
@@ -497,7 +530,6 @@ void gba_cpu_thumb_load_store_sign_extended_byte_halfword(gba_cpu_t* cpu,uint16_
             break;
     }
 
-    cpu->pipeline.access = (operation > 0) ? gba_sequential_access : gba_nonsequential_access;
     cpu->r[15] += 2;
 }
 
@@ -528,7 +560,6 @@ void gba_cpu_thumb_load_store_with_immediate_offset(gba_cpu_t* cpu,uint16_t opco
             break;
     }
 
-    cpu->pipeline.access = (operation & 0x01) ? gba_sequential_access : gba_nonsequential_access;
     cpu->r[15] += 2;
 }
 
@@ -551,7 +582,6 @@ void gba_cpu_thumb_load_store_halfword(gba_cpu_t* cpu,uint16_t opcode){
         gba_cpu_write_halfword(cpu,cpu->r[rd],address,gba_nonsequential_access);
     }
 
-    cpu->pipeline.access = load ? gba_sequential_access : gba_nonsequential_access;
     cpu->r[15] += 2;
 }
 
@@ -573,28 +603,26 @@ void gba_cpu_thumb_sp_relative_load_store(gba_cpu_t* cpu,uint16_t opcode){
         gba_cpu_write_word(cpu,cpu->r[rd],address,gba_nonsequential_access);
     }
 
-    cpu->pipeline.access = load ? gba_sequential_access : gba_nonsequential_access;
     cpu->r[15] += 2;
 }
 
 
 void gba_cpu_thumb_load_address(gba_cpu_t* cpu,uint16_t opcode){
-    bool source = opcode & (1 << 11);
+    bool sp = opcode & (1 << 11);
     uint8_t rd = (opcode >> 8) & 7;
     uint32_t offset = (opcode & 0xFF) << 2;
 
-    // ADD SP, #Imm
-    if(source){
+    // ADD Rd, SP, #Imm
+    if(sp){
         cpu->r[rd] = cpu->r[13] + offset;
     }
-    // ADD PC, #Imm
+    // ADD Rd, PC, #Imm
     else{
         // The value of the PC will be 4 bytes greater than the address of the instruction
         // before bit 1 is forced to 0.
         cpu->r[rd] = (cpu->r[15] & ~2) + offset;
     }
 
-    cpu->pipeline.access = gba_sequential_access;
     cpu->r[15] += 2;
 }
 
@@ -611,7 +639,6 @@ void gba_cpu_thumb_add_offset_to_stack_pointer(gba_cpu_t* cpu,uint16_t opcode){
         cpu->r[13] += offset;
     }
 
-    cpu->pipeline.access = gba_sequential_access;
     cpu->r[15] += 2;
 }
 
@@ -623,8 +650,6 @@ void gba_cpu_thumb_push_pop_registers(gba_cpu_t* cpu,uint16_t opcode){
 
     // Whenever R15 is stored to memory the stored value is the address of the STM
     // instruction plus 6.
-
-    cpu->pipeline.access = load ? gba_sequential_access : gba_nonsequential_access;
     cpu->r[15] += 2;
 
     // Empty Rlist: R15 loaded/stored (ARMv4 only), and Rb=Rb+40h (ARMv4-v5).
@@ -710,7 +735,6 @@ void gba_cpu_thumb_multiple_load_store(gba_cpu_t* cpu,uint16_t opcode){
     // Whenever R15 is stored to memory the stored value is the address of the STM
     // instruction plus 6.
 
-    cpu->pipeline.access = load ? gba_sequential_access : gba_nonsequential_access;
     cpu->r[15] += 2;
 
     // Empty Rlist: R15 loaded/stored (ARMv4 only), and Rb=Rb+40h (ARMv4-v5).
@@ -794,7 +818,6 @@ void gba_cpu_thumb_conditional_branch(gba_cpu_t* cpu,uint16_t opcode){
         gba_cpu_reload_pipeline(cpu);
     }
     else{
-        cpu->pipeline.access = gba_sequential_access;
         cpu->r[15] += 2;
     }
 }
@@ -852,7 +875,6 @@ void gba_cpu_thumb_long_branch_with_link(gba_cpu_t* cpu,uint16_t opcode){
 
         cpu->r[14] = cpu->r[15] + offset;
 
-        cpu->pipeline.access = gba_sequential_access;
         cpu->r[15] += 2;
     }
 }

@@ -52,8 +52,6 @@ void gba_boot_update(gba_boot_t* boot){
 gba_word_t gba_boot_read_byte(gba_boot_t* boot,uint32_t address){
     address &= gba_boot_address_mask;
 
-    gba_clock(boot->gba,1);
-
     gba_word_t value = {0};
 
     if(boot->gba->cpu.r[15] < gba_boot_length){
@@ -78,8 +76,6 @@ gba_word_t gba_boot_read_halfword(gba_boot_t* boot,uint32_t address){
     address &= gba_boot_address_mask;
     address &= ~0x01;
 
-    gba_clock(boot->gba,1);
-
     gba_word_t value = {0};
 
     if(boot->gba->cpu.r[15] < gba_boot_length){
@@ -103,8 +99,6 @@ gba_word_t gba_boot_read_halfword(gba_boot_t* boot,uint32_t address){
 gba_word_t gba_boot_read_word(gba_boot_t* boot,uint32_t address){
     address &= gba_boot_address_mask;
     address &= ~0x03;
-
-    gba_clock(boot->gba,1);
 
     gba_word_t value = {0};
 

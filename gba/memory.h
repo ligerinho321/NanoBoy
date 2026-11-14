@@ -5,27 +5,26 @@
 typedef enum _gba_memory_access_t {
     gba_nonsequential_access = 0x00,
     gba_sequential_access    = 0x01,
-
-    gba_memory_byte_access          = 0x00,
-    gba_memory_halfword_access      = 0x01,
-    gba_memory_word_access          = 0x03,
+    gba_code_access          = 0x02,
+    gba_dma_access           = 0x04,
 } gba_memory_access_t;
 
+
 typedef struct _gba_waitstate_control_t {
-    uint8_t ws_sram : 2;
+    uint8_t ws_sram;
     
-    uint8_t ws0_first_access : 2;
-    uint8_t ws0_second_access : 1;
+    uint8_t ws0_first_access;
+    uint8_t ws0_second_access;
     
-    uint8_t ws1_first_access : 2;
-    uint8_t ws1_second_access : 1;
+    uint8_t ws1_first_access;
+    uint8_t ws1_second_access;
 
-    uint8_t ws2_first_access : 2;
-    uint8_t ws2_second_access : 1;
+    uint8_t ws2_first_access;
+    uint8_t ws2_second_access;
 
-    uint8_t phi : 2;
+    uint8_t phi;
 
-    bool prefetch_enabled : 1;
+    bool prefetch_enabled;
 } gba_waitstate_control_t;
 
 typedef struct _gba_memory_control_t {
@@ -45,10 +44,8 @@ typedef struct _gba_memory_t {
 
     gba_waitstate_control_t waitstate_control;
     uint8_t waitstate_table[8][2];
-
+    
     gba_memory_control_t control;
-
-    uint16_t prefetch_buffer[0x08];
 
     gba_word_t bus;
 } gba_memory_t;
@@ -67,6 +64,16 @@ uint16_t gba_memory_read_halfword(gba_memory_t* memory,uint32_t address,uint8_t 
 
 void gba_memory_write_word(gba_memory_t* memory,uint32_t value,uint32_t address,uint8_t access);
 uint32_t gba_memory_read_word(gba_memory_t* memory,uint32_t address,uint8_t access);
+
+
+
+void gba_memory_poke_byte(gba_memory_t* memory,uint8_t value,uint32_t address);
+uint8_t gba_memory_peek_byte(gba_memory_t* memory,uint32_t address);
+
+uint16_t gba_memory_peek_halfword(gba_memory_t* memory,uint32_t address);
+
+uint32_t gba_memory_peek_word(gba_memory_t* memory,uint32_t address);
+
 
 
 void gba_memory_update_waitstate_table(gba_memory_t* memory);
