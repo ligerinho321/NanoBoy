@@ -53,6 +53,7 @@ bool gba_console_t::insert_cartridge_from_memory(uint8_t* rom,size_t length){
 
 void gba_console_t::remove_cartridge(){
 
+    debugger.clear();
     memory_viewer.clear();
     palette_viewer.clear();
 
@@ -85,6 +86,10 @@ bool gba_console_t::paused(){
 }
 
 void gba_console_t::reset(){
+
+    tilemap_viewer.clear();
+    palette_viewer.clear();
+
     gba_reset(gba);
 }
 

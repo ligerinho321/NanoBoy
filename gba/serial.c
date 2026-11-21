@@ -5,25 +5,6 @@ void gba_serial_init(gba_serial_t* serial,gba_t* gba){
     serial->gba = gba;
 }
 
-
-static inline void gba_serial_write_infrared_lsb(gba_serial_infrared_t* infrared,uint8_t value){
-    infrared->signal_sent = (value & 0x01) != 0x00;
-    infrared->read_enabled = (value & 0x02) != 0x00;
-    infrared->amp_operation = (value & 0x08) != 0x00;
-    infrared->irq_enabled = (value & 0x10) != 0x00;
-}
-
-static inline uint8_t gba_serial_read_infrared_lsb(gba_serial_infrared_t* infrared){
-    return (
-        (infrared->signal_sent ? 0x01 : 0x00) |
-        (infrared->read_enabled ? 0x02 : 0x00) |
-        (infrared->signal_received ? 0x04 : 0x00) |
-        (infrared->amp_operation ? 0x08 : 0x00) |
-        (infrared->irq_enabled ? 0x10 : 0x00)
-    );
-}
-
-
 void gba_serial_write_register1_raw(gba_serial_t* serial,uint8_t value,uint32_t address){
     switch(address){
         // Multi-Player Data 0
@@ -91,7 +72,7 @@ void gba_serial_write_register2_raw(gba_serial_t* serial,uint8_t value,uint32_t 
         case 0x04000134: serial->selection_mode.b[0] = value; break;
         case 0x04000135: serial->selection_mode.b[1] = value & 0xC1; break;
         // Infrared
-        case 0x04000136: gba_serial_write_infrared_lsb(&serial->infrared,value); break;
+        case 0x04000136: break;
         case 0x04000137: break;
 
         // JOY Bus Control
@@ -128,7 +109,7 @@ uint8_t gba_serial_read_register2_raw(gba_serial_t* serial,uint32_t address){
         case 0x04000134: value = serial->selection_mode.b[0]; break;
         case 0x04000135: value = serial->selection_mode.b[1] & 0xC1; break;
         // Infrared
-        case 0x04000136: value = gba_serial_read_infrared_lsb(&serial->infrared); break;
+        case 0x04000136: value = 0x00; break;
         case 0x04000137: value = 0x00; break;
 
         // JOY Bus Control
@@ -166,8 +147,6 @@ void gba_serial_reset(gba_serial_t* serial){
     serial->control.v = 0x00;
     serial->send_data.v = 0x00;
     serial->selection_mode.v = 0x00;
-
-    serial->infrared.v = 0x00;
 
     serial->joy_bus_control = 0x00;
     serial->joy_receive_data.v = 0x00;

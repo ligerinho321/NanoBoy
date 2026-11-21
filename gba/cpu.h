@@ -116,6 +116,8 @@ typedef struct _gba_cpu_t {
     uint32_t r[16];
 
     gba_cpu_pipeline_t pipeline;
+
+    uint64_t idle_parallel_cycles;
 } gba_cpu_t;
 
 

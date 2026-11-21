@@ -6,16 +6,7 @@ void gb_debugger_t::init(gb_t* _gb){
 }
 
 void gb_debugger_t::uninit(){
-    
-    gb_breakpoint_manager_clear(gb);
-
-    for(auto breakpoint : breakpoints){
-        delete breakpoint;
-    }
-
-    breakpoint_selected = nullptr;
-    
-    breakpoints.clear();
+    clear();
 }
 
 
@@ -492,6 +483,19 @@ void gb_debugger_t::render(){
     ImGui::End();
 
     set_open(_open);
+}
+
+
+void gb_debugger_t::clear(){
+    gb_breakpoint_manager_clear(gb);
+
+    for(auto breakpoint : breakpoints){
+        delete breakpoint;
+    }
+
+    breakpoint_selected = nullptr;
+    
+    breakpoints.clear();
 }
 
 

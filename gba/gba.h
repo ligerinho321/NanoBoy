@@ -13,10 +13,12 @@
 #include "serial.h"
 #include "cartridge.h"
 #include "boot.h"
+#include "schedule.h"
 
 #include "debugger/breakpoint_manager.h"
 #include "debugger/disassembler.h"
 #include "debugger/memory_type.h"
+
 
 typedef struct _gba_t {
 
@@ -35,10 +37,11 @@ typedef struct _gba_t {
     gba_serial_t serial;
     gba_cartridge_t cartridge;
     gba_boot_t boot;
+    gba_schedule_t schedule;
 
     gba_breakpoint_manager_t breakpoint_manager;
     
-    uint64_t cycles;
+    uint64_t cycle;
 } gba_t;
 
 #ifdef __cplusplus
@@ -53,10 +56,10 @@ void gba_remove_cartridge(gba_t* gba);
 
 void gba_pause(gba_t* gba,bool paused);
 
-void gba_clock(gba_t* gba,int clocks);
-
 void gba_internal_access(gba_t* gba,int cycles);
-void gba_external_access(gba_t* gba,uint32_t address,uint8_t access);
+
+void gba_rom_access(gba_t* gba,uint32_t address,uint8_t access,uint8_t width);
+void gba_sram_access(gba_t*gba,uint32_t address,uint8_t access);
 
 void gba_execute_frame(gba_t* gba);
 void gba_execute_step(gba_t* gba);

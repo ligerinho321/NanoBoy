@@ -2,18 +2,6 @@
 
 #include "utils.h"
 
-typedef union _gba_serial_infrared_t {
-    struct {
-        bool signal_sent : 1;
-        bool read_enabled : 1;
-        bool signal_received : 1;
-        bool amp_operation : 1;
-        bool irq_enabled : 1;
-        uint8_t unused : 3;
-    };
-    uint8_t v;
-} gba_serial_infrared_t;
-
 typedef struct _gba_serial_t {
     gba_t* gba;
 
@@ -21,8 +9,6 @@ typedef struct _gba_serial_t {
     gba_halfword_t control;
     gba_halfword_t send_data;
     gba_halfword_t selection_mode;
-    
-    gba_serial_infrared_t infrared;
 
     uint8_t joy_bus_control;
     gba_word_t joy_receive_data;

@@ -17,20 +17,23 @@ void gba_ppu_remove_handler(gba_t* gba,gba_ppu_handler_t* handler){
 
 void gba_ppu_schedule_next_event(gba_ppu_t* ppu){
     
-    ppu->last_schedule_event = ppu->gba->cycles;
+    ppu->last_event_cycle = ppu->gba->cycle;
 
-    ppu->next_schedule_event = ppu->gba->cycles;
+    uint64_t next_event_cycle = ppu->gba->cycle;
 
     if(ppu->scanline < gba_vblank_start_scanline && ppu->cycle < gba_scanline_hblank_start_cycle){
-        ppu->next_schedule_event += gba_scanline_hblank_start_cycle - ppu->cycle;
+        next_event_cycle += gba_scanline_hblank_start_cycle - ppu->cycle;
     }
     else{
-        ppu->next_schedule_event += gba_scanline_cycles - ppu->cycle;
+        next_event_cycle += gba_scanline_cycles - ppu->cycle;
     }
+
+    gba_schedule_add(ppu->gba,gba_event_ppu,0,next_event_cycle);
 }
 
+
 void gba_ppu_update(gba_ppu_t* ppu){
-    uint64_t cycles = ppu->gba->cycles - ppu->last_schedule_event;
+    uint64_t cycles = ppu->gba->cycle - ppu->last_event_cycle;
 
     while(cycles--){
 
@@ -43,8 +46,10 @@ void gba_ppu_update(gba_ppu_t* ppu){
             if(ppu->lcd_status.hblank_irq_enabled){
                 ppu->gba->interrupt.flag.v |= gba_interrupt_lcd_hblank_flag;
             }
+
+            gba_dma_trigger(&ppu->gba->dma,gba_dma_hblank_trigger);
         }
-        if(ppu->cycle >= gba_scanline_cycles){
+        else if(ppu->cycle >= gba_scanline_cycles){
 
             ppu->cycle = 0;
             
@@ -75,6 +80,8 @@ void gba_ppu_update(gba_ppu_t* ppu){
                 ++ppu->frame_count;
                 
                 gba_keypad_update(&ppu->gba->keypad);
+
+                gba_dma_trigger(&ppu->gba->dma,gba_dma_vblank_trigger);
             }
             else if(ppu->scanline >= gba_scanlines){
 
@@ -179,6 +186,7 @@ static inline uint8_t gba_ppu_read_lcd_status_msb(gba_ppu_t* ppu){
 static inline void gba_ppu_write_bg_control_lsb(gba_ppu_bg_control_t* control,uint8_t value){
     control->priority = value & 0x03;
     control->tile_base_block = (value >> 0x02) & 0x03;
+    control->unused = (value >> 0x04) & 0x03;
     control->mosaic_enabled = (value & 0x40) != 0x00;
     control->color_depth = (value & 0x80) != 0x00;
 }
@@ -187,6 +195,7 @@ static inline uint8_t gba_ppu_read_bg_control_lsb(gba_ppu_bg_control_t* control)
     return (
         (control->priority & 0x03) |
         ((control->tile_base_block & 0x03) << 0x02) |
+        ((control->unused & 0x03) << 0x04) |
         (control->mosaic_enabled ? 0x40 : 0x00) |
         (control->color_depth ? 0x80 : 0x00)
     );
@@ -485,24 +494,12 @@ uint8_t gba_ppu_read_register_raw(gba_ppu_t* ppu,uint32_t address){
         // Object Window Control
         case 0x0400004B: value = gba_ppu_read_win_control(&ppu->obj_win_control); break;
 
-        // Mosaic Size
-        case 0x0400004C: value = 0x00; break;
-        case 0x0400004D: value = 0x00; break;
-        case 0x0400004E: value = 0x00; break;
-        case 0x0400004F: value = 0x00; break;
-
         // Special Effect
         case 0x04000050: value = gba_ppu_read_special_effect_lsb(&ppu->special_effect); break;
         case 0x04000051: value = gba_ppu_read_special_effect_msb(&ppu->special_effect); break;
         // Alpha Blending
         case 0x04000052: value = ppu->ev.a & 0x1F; break;
         case 0x04000053: value = ppu->ev.b & 0x1F; break;
-        
-        // Brightness
-        case 0x04000054: value = ppu->ev.y & 0x1F; break;
-        case 0x04000055: value = 0x00; break;
-        case 0x04000056: value = 0x00; break;
-        case 0x04000057: value = 0x00; break;
     }
 
     gba_ppu_schedule_next_event(ppu);
@@ -681,20 +678,6 @@ void gba_ppu_write_oam_byte(gba_ppu_t* ppu,uint8_t value,uint32_t address){
     // 8-bit writes to OAM are ignored
 }
 
-gba_word_t gba_ppu_read_oam_byte(gba_ppu_t* ppu,uint32_t address){
-    address &= gba_oam_address_mask;
-
-    gba_word_t value = {0};
-
-    value.b[0] = ppu->oam[address];
-    value.b[1] = value.b[0];
-    value.b[2] = value.b[0];
-    value.b[3] = value.b[0];
-
-    return value;
-}
-
-
 void gba_ppu_write_oam_halfword(gba_ppu_t* ppu,gba_halfword_t value,uint32_t address){
     address &= gba_oam_address_mask;
     address &= ~0x01;
@@ -702,21 +685,6 @@ void gba_ppu_write_oam_halfword(gba_ppu_t* ppu,gba_halfword_t value,uint32_t add
     ppu->oam[address | 0x00] = value.b[0];
     ppu->oam[address | 0x01] = value.b[1];
 }
-
-gba_word_t gba_ppu_read_oam_halfword(gba_ppu_t* ppu,uint32_t address){
-    address &= gba_oam_address_mask;
-    address &= ~0x01;
-
-    gba_word_t value = {0};
-
-    value.b[0] = ppu->oam[address | 0x00];
-    value.b[1] = ppu->oam[address | 0x01];
-    value.b[2] = value.b[0];
-    value.b[3] = value.b[1];
-
-    return value;
-}
-
 
 void gba_ppu_write_oam_word(gba_ppu_t* ppu,gba_word_t value,uint32_t address){
     address &= gba_oam_address_mask;
@@ -728,7 +696,8 @@ void gba_ppu_write_oam_word(gba_ppu_t* ppu,gba_word_t value,uint32_t address){
     ppu->oam[address | 0x03] = value.b[3];
 }
 
-gba_word_t gba_ppu_read_oam_word(gba_ppu_t* ppu,uint32_t address){
+
+gba_word_t gba_ppu_read_oam(gba_ppu_t* ppu,uint32_t address){
     address &= gba_oam_address_mask;
     address &= ~0x03;
 
@@ -752,8 +721,8 @@ void gba_ppu_reset(gba_ppu_t* ppu){
 
     memset(&ppu->lcd_status,0x00,sizeof(ppu->lcd_status));
 
-    ppu->scanline = gba_scanlines - 1;
-    ppu->cycle = gba_scanline_cycles - 1;
+    ppu->scanline = 0;
+    ppu->cycle = 0;
 
     memset(&ppu->bg_control,0x00,sizeof(ppu->bg_control));
 

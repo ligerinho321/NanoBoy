@@ -31,6 +31,7 @@ typedef struct _gba_ppu_lcd_status_t {
 typedef struct _gba_ppu_bg_control_t {
     uint8_t priority : 2;
     uint8_t tile_base_block : 2;
+    uint8_t unused : 2;
     bool mosaic_enabled : 1;
     bool color_depth : 1;
     uint8_t map_base_block : 5;
@@ -134,9 +135,8 @@ typedef struct _gba_ppu_t {
     uint8_t oam[gba_oam_length];
 
     uint64_t frame_count;
-    
-    uint64_t last_schedule_event;
-    uint64_t next_schedule_event;
+
+    uint64_t last_event_cycle;
 
     gba_ppu_handler_t* handlers;
 } gba_ppu_t;
@@ -180,13 +180,10 @@ gba_word_t gba_ppu_read_vram_word(gba_ppu_t* ppu,uint32_t address);
 
 
 void gba_ppu_write_oam_byte(gba_ppu_t* ppu,uint8_t value,uint32_t address);
-gba_word_t gba_ppu_read_oam_byte(gba_ppu_t* ppu,uint32_t address);
-
 void gba_ppu_write_oam_halfword(gba_ppu_t* ppu,gba_halfword_t value,uint32_t address);
-gba_word_t gba_ppu_read_oam_halfword(gba_ppu_t* ppu,uint32_t address);
-
 void gba_ppu_write_oam_word(gba_ppu_t* ppu,gba_word_t value,uint32_t address);
-gba_word_t gba_ppu_read_oam_word(gba_ppu_t* ppu,uint32_t address);
+
+gba_word_t gba_ppu_read_oam(gba_ppu_t* ppu,uint32_t address);
 
 
 void gba_ppu_reset(gba_ppu_t* ppu);

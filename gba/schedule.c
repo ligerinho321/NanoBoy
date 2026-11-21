@@ -1,0 +1,166 @@
+#include "schedule.h"
+#include "gba.h"
+
+void gba_schedule_init(gba_schedule_t* schedule,gba_t* gba){
+    schedule->gba = gba;
+}
+
+void gba_schedule_run(gba_t* gba,int cycles){
+    
+    gba_schedule_t* schedule = &gba->schedule;
+
+    uint64_t target_cycle = gba->cycle + cycles;
+
+    while(true){
+        gba_event_t* event = schedule->pending;
+
+        if(event == NULL || event->cycle > target_cycle) break;
+
+        assert(event->cycle >= gba->cycle);
+
+        gba->cycle = event->cycle;
+
+        switch(event->id){
+            case gba_event_ppu:
+            {
+                gba_ppu_update(&gba->ppu);
+                gba_ppu_schedule_next_event(&gba->ppu);
+                break;
+            }
+            
+            case gba_event_dma0_pending:
+            case gba_event_dma1_pending:
+            case gba_event_dma2_pending:
+            case gba_event_dma3_pending:
+            {
+                uint8_t index = event->id - gba_event_dma0_pending;
+                gba->dma.channel[index].pending = true;
+                gba_schedule_remove(gba,event->id);
+                break;
+            }
+
+            case gba_event_timer0_overflow:
+            case gba_event_timer1_overflow:
+            case gba_event_timer2_overflow:
+            case gba_event_timer3_overflow:
+            {
+                uint8_t index = event->id - gba_event_timer0_overflow;
+                gba_timer_overflow(&gba->timer,index);
+                gba_timer_schdule_next_overflow(&gba->timer,index);
+                break;
+            }
+
+            case gba_event_timer0_load_value:
+            case gba_event_timer1_load_value:
+            case gba_event_timer2_load_value:
+            case gba_event_timer3_load_value:{
+                uint8_t index = event->id - gba_event_timer0_load_value;
+                gba_timer_load_pending_value(&gba->timer,index);
+                break;
+            }
+
+            case gba_event_timer0_write_reload:
+            case gba_event_timer1_write_reload:
+            case gba_event_timer2_write_reload:
+            case gba_event_timer3_write_reload:
+            {
+                uint8_t index = event->id - gba_event_timer0_write_reload;
+                gba_timer_write_pending_reload_value(&gba->timer,index);
+                break;
+            }
+
+            case gba_event_timer0_write_control:
+            case gba_event_timer1_write_control:
+            case gba_event_timer2_write_control:
+            case gba_event_timer3_write_control:
+            {
+                uint8_t index = event->id - gba_event_timer0_write_control;
+                gba_timer_write_pending_control(&gba->timer,index);
+                break;
+            }
+            default:{
+                gba_schedule_remove(gba,event->id);
+                break;
+            }
+        }
+    }
+
+    gba->cycle = target_cycle;
+}
+
+void gba_schedule_add(gba_t* gba,uint8_t id,uint8_t priority,uint64_t cycle){
+
+    gba_schedule_t* schedule = &gba->schedule;
+
+    gba_schedule_remove(gba,id);
+
+    gba_event_t* event = schedule->avaliable;
+    schedule->avaliable = event->next;
+
+    event->id = id;
+    event->priority = priority;
+    event->cycle = cycle;
+
+    if(schedule->pending != NULL){
+
+        gba_event_t* prev = NULL;
+        gba_event_t* current = schedule->pending;
+
+        while(true){
+            if(current == NULL || current->cycle > cycle) break;
+
+            if(current->cycle == cycle && current->priority > priority) break;
+
+            prev = current;
+            current = current->next;
+        }
+
+        if(prev == NULL){
+            schedule->pending = event;
+        }
+        else{
+            prev->next = event;
+        }
+
+        event->next = current;
+    }
+    else{
+        schedule->pending = event;
+        event->next = NULL;
+    }
+}
+
+void gba_schedule_remove(gba_t* gba,uint8_t id){
+    gba_schedule_t* schedule = &gba->schedule;
+
+    gba_event_t* prev = NULL;
+    gba_event_t* current = schedule->pending;
+    
+    while(current != NULL){
+        if(current->id == id){
+            if(prev == NULL){
+                schedule->pending = current->next;
+            }
+            else{
+                prev->next = current->next;
+            }
+            current->next = schedule->avaliable;
+            schedule->avaliable = current;
+            break;
+        }
+        prev = current;
+        current = current->next;
+    }
+}
+
+void gba_schedule_reset(gba_schedule_t* schedule){
+    schedule->pending = NULL;
+    schedule->avaliable = schedule->buffer;
+
+    for(int i = 0; i < gba_event_id_count; ++i){
+        gba_event_t* event = schedule->buffer + i;
+        event->next = schedule->buffer + i + 1;
+    }
+
+    schedule->buffer[gba_event_id_count - 1].next = NULL;
+}

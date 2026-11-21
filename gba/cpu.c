@@ -39,7 +39,19 @@ void gba_cpu_idle_cycle(gba_cpu_t* cpu){
     
     cpu->pipeline.access = gba_code_access | gba_nonsequential_access;
 
-    gba_internal_access(cpu->gba,1);
+    uint64_t cycles = gba_dma_execute(&cpu->gba->dma);
+
+    if(cycles > 0){
+        cpu->idle_parallel_cycles += cycles;
+    }
+
+    if(!cpu->idle_parallel_cycles){
+        gba_schedule_run(cpu->gba,1);
+        gba_prefetch_clock(&cpu->gba->prefetch,1);
+    }
+    else{
+        --cpu->idle_parallel_cycles;
+    }
 }
 
 
@@ -307,6 +319,8 @@ void gba_cpu_execute(gba_cpu_t* cpu){
 
     pipeline->decode = pipeline->fetch;
 
+    uint64_t start_cycle = cpu->gba->cycle;
+
     if(cpu->cpsr & gba_cpu_thumb_flag){
         pipeline->fetch = gba_cpu_read_halfword(cpu,cpu->r[15],pipeline->access);
         pipeline->access = gba_code_access | gba_sequential_access;
@@ -329,6 +343,8 @@ void gba_cpu_execute(gba_cpu_t* cpu){
             cpu->r[15] += 4;
         }
     }
+
+    uint64_t elapsed = cpu->gba->cycle - start_cycle;
     
     gba_cpu_irq(cpu);
 }
@@ -343,4 +359,6 @@ void gba_cpu_reset(gba_cpu_t* cpu){
     memset(&cpu->pipeline,0x00,sizeof(cpu->pipeline));
 
     cpu->cpsr = gba_cpu_irq_flag | gba_cpu_fiq_flag | gba_cpu_supervisor_mode;
+
+    cpu->idle_parallel_cycles = 0;
 }

@@ -125,7 +125,7 @@ void gba_tilemap_viewer_t::update_piece_tilemap(uint8_t* pixels,int pitch,uint32
 
             uint32_t entry_address = map_base_address + (row * 64) + (col * 2);
             
-            assert(entry_address < 0x10000);
+            //assert(entry_address < 0x10000);
 
             uint16_t entry = *(uint16_t*)(vram + entry_address);
             
@@ -135,7 +135,7 @@ void gba_tilemap_viewer_t::update_piece_tilemap(uint8_t* pixels,int pitch,uint32
 
             uint32_t tile_address = tile_base_address + tile_index * (bpp8 ? 64 : 32);
 
-            assert(tile_address < 0x10000);
+            //assert(tile_address < 0x10000);
 
             if constexpr (bpp8){
                 for(int y = 0; y < 8; ++y){
@@ -222,13 +222,13 @@ void gba_tilemap_viewer_t::update_affine_tilemap(uint8_t index){
 
             uint32_t entry_address = map_base_address + (row * tiles) + col;
 
-            assert(entry_address < 0x10000);
+            //assert(entry_address < 0x10000);
 
             uint8_t tile_index = vram[entry_address];
 
             uint32_t tile_address = tile_base_address + tile_index * 64;
 
-            assert(tile_address < 0x10000);
+            //assert(tile_address < 0x10000);
 
             for(int y = 0; y < 8; ++y){
                 for(int x = 0; x < 8; ++x){

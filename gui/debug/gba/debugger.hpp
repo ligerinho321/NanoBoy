@@ -57,6 +57,8 @@ public:
 
     void render();
 
+    void clear();
+    
     void set_open(bool _open) noexcept;
 
     bool get_open() const noexcept {

@@ -2,13 +2,12 @@
 
 #include "utils.h"
 
-typedef enum _gba_memory_access_t {
+typedef enum _gba_memory_access_t {    
     gba_nonsequential_access = 0x00,
     gba_sequential_access    = 0x01,
-    gba_code_access          = 0x02,
-    gba_dma_access           = 0x04,
+    gba_code_access          = 0x04,
+    gba_dma_access           = 0x08,
 } gba_memory_access_t;
-
 
 typedef struct _gba_waitstate_control_t {
     uint8_t ws_sram;
@@ -42,11 +41,14 @@ typedef struct _gba_memory_t {
     uint8_t ewram[gba_ewram_length];
     uint8_t iwram[gba_iwram_length];
 
+    bool post_boot;
+    
     gba_waitstate_control_t waitstate_control;
     uint8_t waitstate_table[8][2];
     
     gba_memory_control_t control;
 
+    gba_word_t iwram_bus;
     gba_word_t bus;
 } gba_memory_t;
 
@@ -107,11 +109,6 @@ gba_word_t gba_memory_read_iwram_halfword(gba_memory_t* memory,uint32_t address)
 
 void gba_memory_write_iwram_word(gba_memory_t* memory,gba_word_t value,uint32_t address);
 gba_word_t gba_memory_read_iwram_word(gba_memory_t* memory,uint32_t address);
-
-
-gba_word_t gba_memory_read_unused_byte(gba_memory_t* memory,uint32_t address);
-gba_word_t gba_memory_read_unused_halfword(gba_memory_t* memory,uint32_t address);
-gba_word_t gba_memory_read_unused_word(gba_memory_t* memory,uint32_t address);
 
 
 void gba_memory_reset(gba_memory_t* memory);

@@ -23,6 +23,7 @@ gba_t* gba_new(){
     gba_serial_init(&gba->serial,gba);
     gba_cartridge_init(&gba->cartridge,gba);
     gba_boot_init(&gba->boot,gba);
+    gba_schedule_init(&gba->schedule,gba);
     
     gba_breakpoint_manager_init(&gba->breakpoint_manager,gba);
 
@@ -69,11 +70,7 @@ void gba_pause(gba_t* gba,bool paused){
     gba->paused = paused;
 
     if(gba->paused){
-        gba_timer_update(&gba->timer);
-        gba_timer_schedule_next_event(&gba->timer);
-
-        gba_ppu_update(&gba->ppu);
-        gba_ppu_schedule_next_event(&gba->ppu);
+        // TODO: Sync events
     }
     else{
         if(gba->breakpoint_manager.enabled){
@@ -83,57 +80,30 @@ void gba_pause(gba_t* gba,bool paused){
 }
 
 
-void gba_clock(gba_t* gba,int clocks){
-    uint64_t target_cycle = gba->cycles + clocks * 4;
-
-    while(gba->cycles < target_cycle){
-
-        uint64_t next_cycle = target_cycle;
-
-        if(gba->timer.next_schedule_event < next_cycle){
-            next_cycle = gba->timer.next_schedule_event;
-        }
-        if(gba->ppu.next_schedule_event < next_cycle){
-            next_cycle = gba->ppu.next_schedule_event;
-        }
-
-        assert(next_cycle >= gba->cycles);
-        
-        gba->cycles = next_cycle;
-
-        if(gba->cycles >= gba->timer.next_schedule_event){
-            gba_timer_update(&gba->timer);
-            gba_timer_schedule_next_event(&gba->timer);
-        }
-        if(gba->cycles >= gba->ppu.next_schedule_event){
-            gba_ppu_update(&gba->ppu);
-            gba_ppu_schedule_next_event(&gba->ppu);
-        }
-    }
-}
-
-
 void gba_internal_access(gba_t* gba,int cycles){
-    gba_clock(gba,cycles);
+
+    gba->cpu.idle_parallel_cycles = 0;
+
+    gba_dma_execute(&gba->dma);
+    
+    gba_schedule_run(gba,cycles);
+
     gba_prefetch_clock(&gba->prefetch,cycles);
 }
 
-void gba_external_access(gba_t* gba,uint32_t address,uint8_t access){
+
+
+void gba_sram_access(gba_t* gba,uint32_t address,uint8_t access){
 
     gba_prefetch_t* prefetch = &gba->prefetch;
 
-    if((access & gba_dma_access) || !(access & gba_code_access)){
-        gba_prefetch_reset(prefetch);
-        gba_clock(prefetch->gba,prefetch->waitstate_table[(address >> 24) & 7][access & gba_sequential_access]);
-        return;
-    }
+    gba->cpu.idle_parallel_cycles = 0;
+    
+    gba_dma_execute(&gba->dma);
 
-    if(!(address & 0x1FFFF)){
-        gba_prefetch_reset(prefetch);
-        access &= ~gba_sequential_access;
-    }
+    gba_prefetch_reset(prefetch);
 
-    gba_prefetch_access(prefetch,address,access);
+    gba_schedule_run(gba,prefetch->waitstate_table[(address >> 24) & 7][access & gba_sequential_access]);
 }
 
 
@@ -185,7 +155,9 @@ void gba_reset(gba_t* gba){
 
     gba_boot_update(&gba->boot);
 
-    gba->cycles = 0;
+    gba->cycle = 0;
+
+    gba_schedule_reset(&gba->schedule);
 
     gba_cpu_reset(&gba->cpu);
     gba_ppu_reset(&gba->ppu);
@@ -208,8 +180,6 @@ void gba_reset(gba_t* gba){
 
 
 void gba_delete(gba_t* gba){
-
     gba_remove_cartridge(gba);
-
     free(gba);
 }

@@ -77,6 +77,7 @@ bool gb_console_t::insert_cartridge_from_memory(uint8_t* rom,size_t length){
 
 void gb_console_t::remove_cartridge(){
 
+    debugger.clear();
     event_viewer.clear();
     memory_viewer.clear();
     tilemap_viewer.clear();

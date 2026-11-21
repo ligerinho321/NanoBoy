@@ -106,6 +106,7 @@ target_sources(
     gba/keypad.c
     gba/memory.c
     gba/ppu.c
+    gba/schedule.c
     gba/prefetch.c
     gba/serial.c
     gba/thumb.c

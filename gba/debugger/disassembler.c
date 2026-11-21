@@ -612,7 +612,7 @@ void gba_disassembler_arm_halfword_data_transfer(gba_disassembler_t* ctx,uint32_
 void gba_disassembler_arm_branch_exchange(gba_disassembler_t* ctx,uint32_t opcode){
     uint8_t cond = opcode >> 28;
     uint8_t rn = opcode & 0x0F;
-    gba_disassembler_printf("BX%s %s",gba_cond_str[cond],gba_r_str[rn]);
+    gba_disassembler_printf("BX%s %s [$%08X]",gba_cond_str[cond],gba_r_str[rn],ctx->gba->cpu.r[rn]);
 }
 
 void gba_disassembler_arm_branch_and_branch_link(gba_disassembler_t* ctx,uint32_t opcode){
@@ -795,7 +795,7 @@ void gba_disassembler_thumb_load_store_halfword(gba_disassembler_t* ctx,uint16_t
 
     gba_disassembler_printf(
         "%s %s, [%s, #$%02X] [$%08X]",
-        load ? "LDR" : "STR",
+        load ? "LDRH" : "STRH",
         gba_r_str[rd],
         gba_r_str[rb],
         offset,

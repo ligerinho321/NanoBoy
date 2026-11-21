@@ -7,15 +7,7 @@ void gba_debugger_t::init(gba_t* _gba){
 }
 
 void gba_debugger_t::uninit(){
-    gba_breakpoint_manager_clear(gba);
-
-    for(auto breakpoint : breakpoints){
-        delete breakpoint;
-    }
-
-    breakpoint_selected = nullptr;
-    
-    breakpoints.clear();
+    clear();
 }
 
 
@@ -84,11 +76,13 @@ void gba_debugger_t::open_breakpoint_popup(bool edit){
     if(edit){
         temp_breakpoint.enabled = breakpoint_selected->enabled;
         temp_breakpoint.memory_type = breakpoint_selected->memory_type;
+        temp_breakpoint.flags = breakpoint_selected->flags;
         temp_breakpoint.address = breakpoint_selected->address;
     }
     else{    
         temp_breakpoint.enabled = false;
         temp_breakpoint.memory_type = gba_memory_cpu_type;
+        temp_breakpoint.flags = gba_breakpoint_execution_flag;
         temp_breakpoint.address = 0;
     }
 }
@@ -352,53 +346,31 @@ void gba_debugger_t::render_flags(){
 
     gba_cpu_t* cpu = &gba->cpu;
 
-    bool n = (cpu->cpsr & gba_cpu_negative_flag) != 0;
-    bool z = (cpu->cpsr & gba_cpu_zero_flag) != 0;
-    bool c = (cpu->cpsr & gba_cpu_carry_flag) != 0;
-    bool v = (cpu->cpsr & gba_cpu_overflow_flag) != 0;
-    bool i = (cpu->cpsr & gba_cpu_irq_flag) != 0;
-    bool f = (cpu->cpsr & gba_cpu_fiq_flag) != 0;
-    bool t = (cpu->cpsr & gba_cpu_thumb_flag) != 0;
-
-    if(ImGui::Checkbox("N",&n)){
-        n ? (cpu->cpsr |= gba_cpu_negative_flag) : (cpu->cpsr &= ~gba_cpu_negative_flag);
-    }
+    ImGui::CheckboxFlags("N",&cpu->cpsr,gba_cpu_negative_flag);
 
     ImGui::SameLine();
 
-    if(ImGui::Checkbox("Z",&z)){
-        z ? (cpu->cpsr |= gba_cpu_zero_flag) : (cpu->cpsr &= ~gba_cpu_zero_flag);
-    }
+    ImGui::CheckboxFlags("Z",&cpu->cpsr,gba_cpu_zero_flag);
 
     ImGui::SameLine();
 
-    if(ImGui::Checkbox("C",&c)){
-        c ? (cpu->cpsr |= gba_cpu_carry_flag) : (cpu->cpsr &= ~gba_cpu_carry_flag);
-    }
+    ImGui::CheckboxFlags("C",&cpu->cpsr,gba_cpu_carry_flag);
 
     ImGui::SameLine();
 
-    if(ImGui::Checkbox("V",&v)){
-        v ? (cpu->cpsr |= gba_cpu_overflow_flag) : (cpu->cpsr &= ~gba_cpu_overflow_flag);
-    }
+    ImGui::CheckboxFlags("V",&cpu->cpsr,gba_cpu_overflow_flag);
 
     ImGui::SameLine();
 
-    if(ImGui::Checkbox("IRQ",&i)){
-        i ? (cpu->cpsr |= gba_cpu_irq_flag) : (cpu->cpsr &= ~gba_cpu_irq_flag);
-    }
+    ImGui::CheckboxFlags("IRQ",&cpu->cpsr,gba_cpu_irq_flag);
 
     ImGui::SameLine();
 
-    if(ImGui::Checkbox("FIQ",&f)){
-        f ? (cpu->cpsr |= gba_cpu_fiq_flag) : (cpu->cpsr &= ~gba_cpu_fiq_flag);
-    }
+    ImGui::CheckboxFlags("FIQ",&cpu->cpsr,gba_cpu_fiq_flag);
 
     ImGui::SameLine();
 
-    if(ImGui::Checkbox("Thumb",&t)){
-        t ? (cpu->cpsr |= gba_cpu_thumb_flag) : (cpu->cpsr &= ~gba_cpu_thumb_flag);
-    }
+    ImGui::CheckboxFlags("Thumb",&cpu->cpsr,gba_cpu_thumb_flag);
 
     ImGui::EndDisabled();
 
@@ -533,6 +505,20 @@ void gba_debugger_t::render(){
 
     set_open(_open);
 }
+
+
+void gba_debugger_t::clear(){
+    gba_breakpoint_manager_clear(gba);
+
+    for(auto breakpoint : breakpoints){
+        delete breakpoint;
+    }
+
+    breakpoint_selected = nullptr;
+    
+    breakpoints.clear();
+}
+
 
 void gba_debugger_t::set_open(bool _open) noexcept {
     if(_open == open) return;

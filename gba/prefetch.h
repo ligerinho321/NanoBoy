@@ -27,7 +27,7 @@ void gba_prefetch_init(gba_prefetch_t* prefetch,gba_t* gba);
 
 void gba_prefetch_clock(gba_prefetch_t* prefetch,int cycles);
 
-void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t access);
+void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t access,bool word);
 
 void gba_prefetch_reset(gba_prefetch_t* prefetch);
 

@@ -40,10 +40,6 @@ private:
     void render_breakpoint_popup();
     void render_breakpoints();
 
-public:
-    void init(gb_t* _gb);
-    void uninit();
-
     void render_registers();
 
     void render_flags();
@@ -51,8 +47,13 @@ public:
     void render_others();
     
     void render_disassembly();
+public:
+    void init(gb_t* _gb);
+    void uninit();
 
     void render();
+
+    void clear();
 
     void set_open(bool _open) noexcept;
 
