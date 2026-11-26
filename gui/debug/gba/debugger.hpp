@@ -48,7 +48,7 @@ private:
 
     void render_registers();
     void render_flags();
-    void render_ppu_timing();
+    void render_timing();
     void render_disassembly();
 
 public:

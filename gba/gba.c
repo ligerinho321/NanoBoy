@@ -74,36 +74,9 @@ void gba_pause(gba_t* gba,bool paused){
     }
     else{
         if(gba->breakpoint_manager.enabled){
-            gba->breakpoint_manager.last_check_address = gba->cpu.r[15] - ((gba->cpu.cpsr & gba_cpu_thumb_flag) ? 4 : 8);
+            gba->breakpoint_manager.last_check_address = gba->cpu.pipeline.execute.address;
         }
     }
-}
-
-
-void gba_internal_access(gba_t* gba,int cycles){
-
-    gba->cpu.idle_parallel_cycles = 0;
-
-    gba_dma_execute(&gba->dma);
-    
-    gba_schedule_run(gba,cycles);
-
-    gba_prefetch_clock(&gba->prefetch,cycles);
-}
-
-
-
-void gba_sram_access(gba_t* gba,uint32_t address,uint8_t access){
-
-    gba_prefetch_t* prefetch = &gba->prefetch;
-
-    gba->cpu.idle_parallel_cycles = 0;
-    
-    gba_dma_execute(&gba->dma);
-
-    gba_prefetch_reset(prefetch);
-
-    gba_schedule_run(gba,prefetch->waitstate_table[(address >> 24) & 7][access & gba_sequential_access]);
 }
 
 

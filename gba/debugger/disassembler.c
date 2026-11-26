@@ -575,21 +575,23 @@ void gba_disassembler_arm_halfword_data_transfer(gba_disassembler_t* ctx,uint32_
     const char* sign_str = add_offset ? "+" : "-";
     const char* wb_str = wb ? "!" : "";
 
+    uint32_t address = ctx->gba->cpu.r[rn];
+
     if(immediate_offset){
         uint32_t offset = ((opcode >> 4) & 0xF0) | (opcode & 0x0F);
 
         if(pre){
             if(!offset){
-                gba_disassembler_printf(", [%s] [$%08X]",gba_r_str[rn],ctx->gba->cpu.r[rn]);
+                gba_disassembler_printf(", [%s] [$%08X]",gba_r_str[rn],address);
             }
             else{
-                uint32_t src = ctx->gba->cpu.r[rn] + (add_offset ? offset : -offset);
+                address += add_offset ? offset : -offset;
 
-                gba_disassembler_printf(", [%s, %s#$%02X]%s [$%08X]",gba_r_str[rn],sign_str,offset,wb_str,src);
+                gba_disassembler_printf(", [%s, %s#$%02X]%s [$%08X]",gba_r_str[rn],sign_str,offset,wb_str,address);
             }
         }
         else{
-            gba_disassembler_printf(", [%s], %s#$%02X [$%08X]",gba_r_str[rn],sign_str,offset,ctx->gba->cpu.r[rn]);
+            gba_disassembler_printf(", [%s], %s#$%02X [$%08X]",gba_r_str[rn],sign_str,offset,address);
         }
     }
     else{
@@ -598,12 +600,12 @@ void gba_disassembler_arm_halfword_data_transfer(gba_disassembler_t* ctx,uint32_
         if(pre){
             uint32_t offset = ctx->gba->cpu.r[rm];
 
-            uint32_t src = ctx->gba->cpu.r[rn] + (add_offset ? offset : -offset);
+            address += add_offset ? offset : -offset;
 
-            gba_disassembler_printf(", [%s, %s%s]%s [$%08X]",gba_r_str[rn],sign_str,gba_r_str[rm],wb_str,src);
+            gba_disassembler_printf(", [%s, %s%s]%s [$%08X]",gba_r_str[rn],sign_str,gba_r_str[rm],wb_str,address);
         }
         else{
-            gba_disassembler_printf(", [%s], %s%s [$%08X]",gba_r_str[rn],sign_str,gba_r_str[rm],ctx->gba->cpu.r[rn]);
+            gba_disassembler_printf(", [%s], %s%s [$%08X]",gba_r_str[rn],sign_str,gba_r_str[rm],address);
         }
     }
 }
@@ -713,7 +715,7 @@ void gba_disassembler_thumb_hi_register_and_branch_exchange(gba_disassembler_t* 
         case 0x00: gba_disassembler_printf("ADD %s, %s",gba_r_str[rd],gba_r_str[rs]); break;
         case 0x01: gba_disassembler_printf("CMP %s, %s",gba_r_str[rd],gba_r_str[rs]); break;
         case 0x02: gba_disassembler_printf("MOV %s, %s",gba_r_str[rd],gba_r_str[rs]); break;
-        case 0x03: gba_disassembler_printf("BX %s",gba_r_str[rs]); break;
+        case 0x03: gba_disassembler_printf("BX %s [$%08X]",gba_r_str[rs],ctx->gba->cpu.r[rs]); break;
     }
 }
 

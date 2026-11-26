@@ -22,11 +22,9 @@ void gba_schedule_run(gba_t* gba,int cycles){
 
         switch(event->id){
             case gba_event_ppu:
-            {
                 gba_ppu_update(&gba->ppu);
                 gba_ppu_schedule_next_event(&gba->ppu);
                 break;
-            }
             
             case gba_event_dma0_pending:
             case gba_event_dma1_pending:
@@ -78,10 +76,20 @@ void gba_schedule_run(gba_t* gba,int cycles){
                 gba_timer_write_pending_control(&gba->timer,index);
                 break;
             }
-            default:{
+
+            case gba_event_interrupt_write_register:
+                gba_interrupt_write_pending_register(&gba->interrupt);
+                break;
+            case gba_event_interrupt_update_irq_line:
+                gba_interrupt_update_irq_line(&gba->interrupt);
+                break;
+            case gba_event_interrupt_update_pending_irq:
+                gba_interrupt_update_pending_irq(&gba->interrupt);
+                break;
+            
+            default:
                 gba_schedule_remove(gba,event->id);
                 break;
-            }
         }
     }
 

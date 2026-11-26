@@ -31,9 +31,6 @@ typedef struct _gba_cartridge_t {
     uint8_t* rom;
     size_t rom_length;
 
-    uint32_t rom_address;
-    bool rom_force_nsequential;
-    
     uint8_t* sram;
     size_t sram_length;
     uint32_t sram_address_mask;
@@ -64,19 +61,14 @@ bool gba_cartridge_verify_header_nintendo_logo(const uint8_t* rom);
 bool gba_cartridge_verify_header_checksum(const uint8_t* rom);
 
 
-void gba_cartridge_rom_access(gba_cartridge_t* cartridge,uint32_t address,uint8_t access,uint8_t width);
+void gba_cartridge_write_rom_byte(gba_cartridge_t* cartridge,uint8_t value,uint32_t address);
+gba_word_t gba_cartridge_read_rom_byte(gba_cartridge_t* cartridge,uint32_t address);
 
-void gba_cartridge_write_rom_raw(gba_cartridge_t* cartridge,uint8_t value,uint32_t address);
-uint8_t gba_cartridge_read_rom_raw(gba_cartridge_t* cartridge,uint32_t address);
+void gba_cartridge_write_rom_halfword(gba_cartridge_t* cartridge,gba_halfword_t value,uint32_t address);
+gba_word_t gba_cartridge_read_rom_halfword(gba_cartridge_t* cartridge,uint32_t address);
 
-void gba_cartridge_write_rom_byte(gba_cartridge_t* cartridge,uint8_t value,uint32_t address,uint8_t access);
-gba_word_t gba_cartridge_read_rom_byte(gba_cartridge_t* cartridge,uint32_t address,uint8_t access);
-
-void gba_cartridge_write_rom_halfword(gba_cartridge_t* cartridge,gba_halfword_t value,uint32_t address,uint8_t access);
-gba_word_t gba_cartridge_read_rom_halfword(gba_cartridge_t* cartridge,uint32_t address,uint8_t access);
-
-void gba_cartridge_write_rom_word(gba_cartridge_t* cartridge,gba_word_t value,uint32_t address,uint8_t access);
-gba_word_t gba_cartridge_read_rom_word(gba_cartridge_t* cartridge,uint32_t address,uint8_t access);
+void gba_cartridge_write_rom_word(gba_cartridge_t* cartridge,gba_word_t value,uint32_t address);
+gba_word_t gba_cartridge_read_rom_word(gba_cartridge_t* cartridge,uint32_t address);
 
 
 void gba_cartridge_write_sram(gba_cartridge_t* cartridge,uint8_t value,uint32_t address);

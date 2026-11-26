@@ -2,10 +2,11 @@
 #include "gba.h"
 
 static const uint8_t gba_timer_shift[4] = {
-    0x00,
-    0x06,
-    0x08,
-    0x0A
+    0x00,0x06,0x08,0x0A
+};
+
+static const uint32_t gba_prescaler_mask[4] = {
+    0x00,0x3F,0xFF,0x3FF,
 };
 
 
@@ -19,7 +20,7 @@ void gba_timer_schdule_next_overflow(gba_timer_t* timer,int index){
 
     gba_schedule_remove(timer->gba,gba_event_timer0_overflow + index);
 
-    if(!counter->control.enabled || (index > 0 && counter->control.countup)) return;
+    if(!counter->control.enabled || counter->control.countup) return;
 
     uint8_t shift = gba_timer_shift[counter->control.prescaler];
 
@@ -36,7 +37,7 @@ void gba_timer_overflow(gba_timer_t* timer,int index){
     counter->value.v = counter->reload_value;
 
     if(counter->control.irq_enabled){
-        timer->gba->interrupt.flag.v |= gba_interrupt_timer0_flag << index;
+        gba_interrupt_request(timer->gba,gba_interrupt_timer0_flag << index);
     }
 
     if(index < 3){
@@ -50,7 +51,7 @@ void gba_timer_overflow(gba_timer_t* timer,int index){
 void gba_timer_sync(gba_timer_t* timer,int index){
     gba_timer_counter_t* counter = timer->counter + index;
     
-    if(!counter->control.enabled || (index > 0 && counter->control.countup)) return;
+    if(!counter->control.enabled || counter->control.countup) return;
 
     if(timer->gba->cycle <= counter->start_cycle) return;
 
@@ -92,20 +93,23 @@ void gba_timer_write_pending_control(gba_timer_t* timer,int index){
     gba_timer_counter_t* counter = timer->counter + index;
     gba_timer_control_t* control = &counter->control;
 
-    bool new_countup = counter->pending_control & 0x04;
-    bool new_enabled = counter->pending_control & 0x80;
-    
+    control->prescaler = counter->pending_control & 0x03;
+    bool new_countup = (index > 0) ? (counter->pending_control & 0x04) != 0x00 : false;
+    control->irq_enabled = (counter->pending_control & 0x40) != 0x00;
+    bool new_enabled = (counter->pending_control & 0x80) != 0x00;
+
+    uint64_t prescaler_offset = timer->gba->cycle & gba_prescaler_mask[control->prescaler];
+
     if(!control->enabled && new_enabled){
         gba_schedule_add(timer->gba,gba_event_timer0_load_value + index,1,timer->gba->cycle + 1);
-        counter->start_cycle = timer->gba->cycle;
+        counter->start_cycle = timer->gba->cycle - prescaler_offset;
     }
     else if(control->countup && !new_countup && new_enabled){
-        counter->start_cycle = timer->gba->cycle;
+        counter->start_cycle = timer->gba->cycle - prescaler_offset;
     }
 
-    control->prescaler = counter->pending_control & 0x03;
+    
     control->countup = new_countup;
-    control->irq_enabled = counter->pending_control & 0x40;
     control->enabled = new_enabled;
 
     gba_timer_schdule_next_overflow(timer,index);
@@ -171,7 +175,7 @@ uint8_t gba_timer_read_register_raw(gba_timer_t* timer,uint32_t address){
             break;
         }
     //  TM0CNT_H         TM1CNT_H         TM2CNT_H         TM3CNT_H
-        case 0x04000102: case 0x04000106: case 0x0400010A: case 0x4000010E:
+        case 0x04000102: case 0x04000106: case 0x0400010A: case 0x0400010E:
         {
             value = gba_timer_read_counter_lsb(timer->counter + ((address >> 0x02) & 0x03));
             break;

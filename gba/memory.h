@@ -48,6 +48,7 @@ typedef struct _gba_memory_t {
     
     gba_memory_control_t control;
 
+    bool bus_locked;
     gba_word_t iwram_bus;
     gba_word_t bus;
 } gba_memory_t;
@@ -77,6 +78,9 @@ uint16_t gba_memory_peek_halfword(gba_memory_t* memory,uint32_t address);
 uint32_t gba_memory_peek_word(gba_memory_t* memory,uint32_t address);
 
 
+void gba_memory_access(gba_memory_t* memory,int cycles);
+void gba_memory_rom_access(gba_memory_t* memory,uint32_t address,uint8_t access,bool word);
+void gba_memory_sram_access(gba_memory_t* memory,uint32_t address,uint8_t access);
 
 void gba_memory_update_waitstate_table(gba_memory_t* memory);
 

@@ -95,16 +95,24 @@ typedef enum _gba_cpu_shift_t {
     gba_cpu_rotate_shift_right
 } gba_cpu_shift_t;
 
+typedef struct _gba_cpu_instruction_data_t {
+    bool thumb;
+    uint32_t address;
+    uint32_t opcode;
+} gba_cpu_instruction_data_t;
 
 typedef struct _gba_cpu_pipeline_t {
-    uint32_t fetch;
-    uint32_t decode;
-    uint32_t execute;
+    bool reload;
     uint8_t access;
+    gba_cpu_instruction_data_t fetch;
+    gba_cpu_instruction_data_t decode;
+    gba_cpu_instruction_data_t execute;
 } gba_cpu_pipeline_t;
 
 typedef struct _gba_cpu_t {
     gba_t* gba;
+
+    bool halted;
 
     uint32_t r8_r12[2][5];
     uint32_t r13[6];       // Stack Pointer (SP)
@@ -117,6 +125,8 @@ typedef struct _gba_cpu_t {
 
     gba_cpu_pipeline_t pipeline;
 
+    bool irq_pending;
+    
     uint64_t idle_parallel_cycles;
 } gba_cpu_t;
 

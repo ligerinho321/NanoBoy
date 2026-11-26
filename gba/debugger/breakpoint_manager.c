@@ -12,7 +12,7 @@ bool gba_breakpoint_manager_check(gba_breakpoint_manager_t* breakpoint_manager){
 
     gba_cpu_t* cpu = &breakpoint_manager->gba->cpu;
 
-    uint32_t address = cpu->r[15] - ((cpu->cpsr & gba_cpu_thumb_flag) ? 4 : 8);
+    uint32_t address = cpu->pipeline.execute.address;
 
     if(breakpoint_manager->last_check_address == address) return false;
 
@@ -20,7 +20,7 @@ bool gba_breakpoint_manager_check(gba_breakpoint_manager_t* breakpoint_manager){
 
     if(!breakpoint_manager->breakpoints) return false;
 
-    uint32_t opcode = cpu->pipeline.decode;
+    uint32_t opcode = cpu->pipeline.execute.opcode;
 
     gba_predict_access_t accesses[16] = {0};
 
@@ -154,7 +154,7 @@ bool gba_breakpoint_manager_check(gba_breakpoint_manager_t* breakpoint_manager){
 void gba_breakpoint_manager_enable(gba_t* gba,bool enabled){
     gba->breakpoint_manager.enabled = enabled;
     if(enabled){
-        gba->breakpoint_manager.last_check_address = gba->cpu.r[15] - ((gba->cpu.cpsr & gba_cpu_thumb_flag) ? 4 : 8);
+        gba->breakpoint_manager.last_check_address = gba->cpu.pipeline.execute.address;
     }
 }
 

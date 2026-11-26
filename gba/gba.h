@@ -56,11 +56,6 @@ void gba_remove_cartridge(gba_t* gba);
 
 void gba_pause(gba_t* gba,bool paused);
 
-void gba_internal_access(gba_t* gba,int cycles);
-
-void gba_rom_access(gba_t* gba,uint32_t address,uint8_t access,uint8_t width);
-void gba_sram_access(gba_t*gba,uint32_t address,uint8_t access);
-
 void gba_execute_frame(gba_t* gba);
 void gba_execute_step(gba_t* gba);
 void gba_execute_step_frame(gba_t* gba);

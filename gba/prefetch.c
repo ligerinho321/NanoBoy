@@ -16,6 +16,8 @@ void gba_prefetch_clock(gba_prefetch_t* prefetch,int cycles){
     //When the prefetch is full, it only starts working again once it is completely empty.
     if(prefetch->full) return;
 
+    prefetch->clocked = true;
+
     while(true){
         if(prefetch->countdown == 0){
             prefetch->countdown = prefetch->waitstate_table[(prefetch->tail >> 24) & 7][prefetch->sequential];
@@ -40,7 +42,7 @@ void gba_prefetch_clock(gba_prefetch_t* prefetch,int cycles){
                 }
             }
 
-            if(!*prefetch->enabled) break;
+            if(!*prefetch->enabled || !cycles) break;
         }
         else{
             prefetch->countdown -= cycles;
@@ -67,18 +69,26 @@ uint8_t gba_prefetch_read_halfword(gba_prefetch_t* prefetch){
 }
 
 
+void gba_prefetch_force_nonsequential(gba_t* gba,uint32_t address){
+    gba_prefetch_t* prefetch  = &gba->prefetch;
+    if(address == prefetch->head && !prefetch->clocked){
+        prefetch->sequential = false;
+    }
+}
+
+
 void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t access,bool word){
 
     if(*prefetch->enabled){
 
         if(address != prefetch->head){
 
-            gba_prefetch_reset(prefetch);
+            uint8_t cycles = gba_prefetch_reset(prefetch);
 
             prefetch->head = address;
             prefetch->tail = address;
 
-            uint8_t cycles = gba_prefetch_read_halfword(prefetch);
+            cycles += gba_prefetch_read_halfword(prefetch);
 
             if(word) cycles += gba_prefetch_read_halfword(prefetch);
 
@@ -136,6 +146,7 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
 
             if(prefetch->full && prefetch->length == 0){
                 prefetch->full = false;
+                prefetch->clocked = false;
                 prefetch->sequential = false;
             }
             else{
@@ -143,21 +154,17 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
             }
         }
         else{
-            gba_schedule_run(prefetch->gba,1);
-
-            if(prefetch->full){
-                prefetch->full = false;
-                prefetch->sequential = false;
-            }
-            else{
-                gba_prefetch_clock(prefetch,1);
-            }
-
             if(*prefetch->enabled || prefetch->countdown){
                 gba_schedule_run(prefetch->gba,gba_prefetch_read_halfword(prefetch));
             }
             else{
                 gba_schedule_run(prefetch->gba,prefetch->waitstate_table[(address >> 24) & 7][access & gba_sequential_access]);
+            }
+
+            if(prefetch->full){
+                prefetch->full = false;
+                prefetch->clocked = false;
+                prefetch->sequential = false;
             }
         }
     }
@@ -166,6 +173,7 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
 
         if(prefetch->full && prefetch->length == 0){
             prefetch->full = false;
+            prefetch->clocked = false;
             prefetch->sequential = false;
         }
         else{
@@ -175,11 +183,14 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
 }
 
 
-void gba_prefetch_reset(gba_prefetch_t* prefetch){
+bool gba_prefetch_reset(gba_prefetch_t* prefetch){
+    bool penalty = prefetch->countdown == 1;
     prefetch->head = 0;
     prefetch->tail = 0;
     prefetch->length = 0;
     prefetch->full = false;
+    prefetch->clocked = false;
     prefetch->sequential = false;
     prefetch->countdown = 0;
+    return penalty;
 }

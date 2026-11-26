@@ -377,11 +377,12 @@ void gba_debugger_t::render_flags(){
     ImGui::Text("Mode: %s",get_cpu_mode_string(cpu->cpsr & gba_cpu_mode_flag));
 }
 
-void gba_debugger_t::render_ppu_timing(){
-    ImGui::SeparatorText("PPU Timing");
+void gba_debugger_t::render_timing(){
+    ImGui::SeparatorText("Timing");
 
-    ImGui::Text("Scanline: %d",gba->ppu.scanline);
-    ImGui::Text("Cycle: %d",gba->ppu.cycle);
+    ImGui::Text("GBA Cycle: %" PRIu64,gba->cycle);
+    ImGui::Text("PPU Scanline: %d",gba->ppu.scanline);
+    ImGui::Text("PPU Cycle: %d",gba->ppu.cycle);
 }
 
 void gba_debugger_t::render_disassembly(){
@@ -398,7 +399,7 @@ void gba_debugger_t::render_disassembly(){
         char buffer[256] = {};
 
         int op_length = (gba->cpu.cpsr & gba_cpu_thumb_flag) ? 2 : 4;
-        uint32_t current_address = gba->cpu.r[15] - ((gba->cpu.cpsr & gba_cpu_thumb_flag) ? 4 : 8);
+        uint32_t current_address = gba->cpu.pipeline.execute.address;
         uint32_t start_address = current_address - 10 * op_length;
 
         gba_disassembler_t disassembler = {
@@ -490,7 +491,7 @@ void gba_debugger_t::render(){
 
             render_flags();
 
-            render_ppu_timing();
+            render_timing();
 
             ImGui::SeparatorText("Disassembly Settings");
 
@@ -498,6 +499,18 @@ void gba_debugger_t::render(){
 
             ImGui::Checkbox("Use Lower Case",&use_lower_case);
 
+            /*
+            gba_prefetch_t* prefetch = &gba->prefetch;
+            ImGui::Text("Head: %08X",prefetch->head);
+            ImGui::Text("Tail: %08X",prefetch->tail);
+            ImGui::Text("Length: %d",prefetch->length);
+            ImGui::Text("Full: %d",prefetch->full);
+            ImGui::Text("Clocked: %d",prefetch->clocked);
+            ImGui::Text("Sequential: %d",prefetch->sequential);
+            ImGui::Text("Countdown: %d",prefetch->countdown);
+            ImGui::Text("N: %d S: %d",gba->memory.waitstate_control.ws0_first_access,gba->memory.waitstate_control.ws0_second_access);
+            */
+           
             ImGui::EndTable();
         }
     }

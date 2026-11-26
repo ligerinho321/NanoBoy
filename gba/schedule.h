@@ -30,6 +30,10 @@ typedef enum _gba_event_id_t {
     gba_event_timer2_write_control,
     gba_event_timer3_write_control,
 
+    gba_event_interrupt_write_register,
+    gba_event_interrupt_update_pending_irq,
+    gba_event_interrupt_update_irq_line,
+
     gba_event_id_count,
 } gba_event_id_t;
 

@@ -1,10 +1,12 @@
 #include "dma.h"
 #include "gba.h"
 
+
+#define gba_dma_address_in_rom(address) (address >= 0x08000000 && address < 0x0E000000)
+
 void gba_dma_init(gba_dma_t* dma,gba_t* gba){
     dma->gba = gba;
 }
-
 
 
 void gba_dma_trigger(gba_dma_t* dma,uint8_t trigger){
@@ -34,7 +36,7 @@ static int gba_dma_pending_index(gba_dma_t* dma){
 
 
 uint64_t gba_dma_execute(gba_dma_t* dma){
-    if(dma->running) return 0;
+    if(dma->running || dma->gba->memory.bus_locked) return 0;
 
     int pending_index = gba_dma_pending_index(dma);
 
@@ -61,20 +63,25 @@ uint64_t gba_dma_execute(gba_dma_t* dma){
 
 void gba_dma_execute_channel(gba_dma_t* dma,uint8_t index){
 
+    gba_memory_t* memory = &dma->gba->memory;
     gba_dma_channel_t* channel = dma->channel + index;
     gba_dma_control_t* control = &channel->control;
 
     uint16_t count = channel->latch_count;
 
-    // O valor de count igual a zero é tratado como valor maximo
     if(!count){
-        count = (index == 3) ? 0xFFFF : 0x3FFF;
+        count = (index == 3) ? 0x10000 : 0x4000;
     }
 
-    uint32_t length = control->word ? 4 : 2;
+    uint32_t src_address_mask = (index == 0) ? 0x07FFFFFF : 0x0FFFFFFF;
+    uint32_t dst_address_mask = (index == 3) ? 0x0FFFFFFF : 0x07FFFFFF;
 
-    uint32_t src_offset = length;
-    uint32_t dst_offset = length;
+    uint32_t width = control->word ? 4 : 2;
+
+    uint32_t boundary = 0x20000 - width;
+
+    uint32_t src_offset = width;
+    uint32_t dst_offset = width;
 
     switch(control->src){
         case gba_dma_increment_addressing:  src_offset *= 1;  break;
@@ -99,50 +106,116 @@ void gba_dma_execute_channel(gba_dma_t* dma,uint8_t index){
         channel->latch_dst_address &= ~0x01;
     }
 
-    gba_memory_t* memory = &dma->gba->memory;
-    uint8_t access = gba_dma_access | gba_nonsequential_access;
+    uint8_t src_access = gba_dma_access | gba_nonsequential_access;
+    uint8_t dst_access = gba_dma_access | gba_nonsequential_access;
 
-    while(count--){
+    bool src_in_rom = false;
+    bool dst_in_rom = false;
+
+    uint32_t rom_address = 0x00000;
+    bool use_rom_address = false;
+
+    while(count-- && channel->control.enabled){
+
+        if(src_in_rom != gba_dma_address_in_rom(channel->latch_src_address)){
+            if(!src_in_rom){
+                if(!use_rom_address){
+                    use_rom_address = true;
+                    rom_address = channel->latch_src_address;
+                    src_access &= ~gba_sequential_access;
+                }
+                src_in_rom = true;
+            }
+            else{
+                src_in_rom = false;
+                src_access &= ~gba_sequential_access;
+            }
+        }
+        if(dst_in_rom != gba_dma_address_in_rom(channel->latch_dst_address)){
+            if(!dst_in_rom){
+                if(!use_rom_address){
+                    use_rom_address = true;
+                    rom_address = channel->latch_dst_address;
+                    dst_access &= ~gba_sequential_access;
+                }
+                else{
+                    dst_access |= gba_sequential_access;
+                }
+                dst_in_rom = true;
+            }
+            else{
+                dst_in_rom = false;
+                dst_access = ~gba_sequential_access;
+            }
+        }
+
+        uint32_t src_address = src_in_rom ? rom_address : channel->latch_src_address;
+        uint32_t dst_address = dst_in_rom ? rom_address : channel->latch_dst_address;
 
         uint32_t value = 0x00;
 
-        if(channel->latch_src_address >= 0x02000000){
+        if(src_address >= 0x02000000){
             if(control->word){
-                value = gba_memory_read_word(memory,channel->latch_src_address,access);
+                value = gba_memory_read_word(memory,src_address,src_access);
                 channel->bus = value;
             }
             else{
-                value = gba_memory_read_halfword(memory,channel->latch_src_address,access);
+                value = gba_memory_read_halfword(memory,src_address,src_access);
                 channel->bus = (value << 0x10) | value;
             }
         }
         else{
-            gba_internal_access(dma->gba,1);
+            gba_memory_access(memory,1);
             if(control->word){
                 value = channel->bus;
             }
             else{
-                value = (channel->bus >> ((channel->latch_dst_address & 0x02) ? 0x10 : 0x00)) & 0xFFFF;
+                value = (channel->bus >> ((dst_address & 0x02) ? 0x10 : 0x00)) & 0xFFFF;
             }
         }
 
         if(control->word){
-            gba_memory_write_word(memory,value,channel->latch_dst_address,access);
+            gba_memory_write_word(memory,value,dst_address,dst_access);
         }
         else{
-            gba_memory_write_halfword(memory,value,channel->latch_dst_address,access);
+            gba_memory_write_halfword(memory,value,dst_address,dst_access);
         }
 
-        channel->latch_src_address += src_offset;
-        channel->latch_dst_address += dst_offset;
+        if(src_in_rom && (channel->latch_src_address & 0x1FFFF) == boundary){
+            src_access &= ~gba_sequential_access;
+        }
+        else{
+            src_access |= gba_sequential_access;
+        }
 
-        access |= gba_sequential_access;
+        if(!src_in_rom && dst_in_rom && (channel->latch_dst_address & 0x1FFFF) == boundary){
+            dst_access &= ~gba_sequential_access;
+        }
+        else{
+            dst_access |= gba_sequential_access;
+        }
+
+        if(use_rom_address){
+            rom_address += width;
+            if(!(rom_address & 0x1FFFF)){
+                src_in_rom = false;
+                dst_in_rom = false;
+                use_rom_address = false;
+            }
+        }
+
+        channel->latch_src_address = (channel->latch_src_address + src_offset) & src_address_mask;
+        channel->latch_dst_address = (channel->latch_dst_address + dst_offset) & dst_address_mask;
 
         for(int i = 0; i < index; ++i){
             gba_dma_channel_t* ch = dma->channel + i;
 
             if(ch->pending){
                 gba_dma_execute_channel(dma,i);
+                
+                src_in_rom = false;
+                dst_in_rom = false;
+                use_rom_address = false;
             }
         }
     }
@@ -162,10 +235,11 @@ void gba_dma_execute_channel(gba_dma_t* dma,uint8_t index){
     }
 
     if(channel->control.irq_enabled){
-        dma->gba->interrupt.flag.v |= gba_interrupt_dma0_flag << index;
+        gba_interrupt_request(dma->gba,gba_interrupt_dma0_flag << index);
     }
 
-    dma->gba->cartridge.rom_force_nsequential = true;
+    // Após a transferencia a proxima busca por opcode deve ser N-Sequential (force-nseq-access.gba)
+    dma->gba->cpu.pipeline.access &= ~gba_sequential_access;
 }
 
 

@@ -44,7 +44,7 @@ void gba_ppu_update(gba_ppu_t* ppu){
             ppu->lcd_status.hblank_flag = true;
 
             if(ppu->lcd_status.hblank_irq_enabled){
-                ppu->gba->interrupt.flag.v |= gba_interrupt_lcd_hblank_flag;
+                gba_interrupt_request(ppu->gba,gba_interrupt_lcd_hblank_flag);
             }
 
             gba_dma_trigger(&ppu->gba->dma,gba_dma_hblank_trigger);
@@ -62,7 +62,7 @@ void gba_ppu_update(gba_ppu_t* ppu){
                 ppu->lcd_status.lyc_flag = true;
 
                 if(ppu->lcd_status.lyc_irq_enabled){
-                    ppu->gba->interrupt.flag.v |= gba_interrupt_lcd_lyc_flag;
+                    gba_interrupt_request(ppu->gba,gba_interrupt_lcd_lyc_flag);
                 }
             }
             else{
@@ -74,7 +74,7 @@ void gba_ppu_update(gba_ppu_t* ppu){
                 ppu->lcd_status.vblank_flag = true;
 
                 if(ppu->lcd_status.vblank_irq_enabled){
-                    ppu->gba->interrupt.flag.v |= gba_interrupt_lcd_vblank_flag;
+                    gba_interrupt_request(ppu->gba,gba_interrupt_lcd_vblank_flag);
                 }
 
                 ++ppu->frame_count;

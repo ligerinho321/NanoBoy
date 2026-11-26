@@ -63,8 +63,8 @@ void gba_init_arm_table(){
     }
 
     // Multiply
-    // ----_0000_00xx_----_----_----_1001_----
-    for(int i = 0; i <= 0x03; ++i){
+    // ----_0000_0xxx_----_----_----_1001_----
+    for(int i = 0; i <= 0x07; ++i){
         int index = (i << 0x04) | 0x09;
         gba_cpu_arm_table[index] = gba_cpu_arm_multiply;
         gba_arm_category[index] = gba_arm_multiply;
@@ -79,17 +79,20 @@ void gba_init_arm_table(){
     }
 
     // Single Data Swap
-    // ----_0001_0x00_----_----_----_1001_----
-    gba_cpu_arm_table[0x109] = gba_cpu_arm_single_data_swap;
-    gba_arm_category[0x109] = gba_arm_single_data_swap;
-
-    gba_cpu_arm_table[0x149] = gba_cpu_arm_single_data_swap;
-    gba_arm_category[0x149] = gba_arm_single_data_swap;
+    // ----_0001_xxxx_----_----_----_1001_----
+    for(int i = 0; i <= 15; ++i){
+        int index = 0x109 | (i << 0x04);
+        gba_cpu_arm_table[index] = gba_cpu_arm_single_data_swap;
+        gba_arm_category[index] = gba_arm_single_data_swap;
+    }
 
     // Branch Exchange
-    // ----_0001_0010_----_----_----_0001_----
-    gba_cpu_arm_table[0x121] = gba_cpu_arm_branch_exchange;
-    gba_arm_category[0x121] = gba_arm_branch_exchange;
+    // ----_0001_0xx0_----_----_----_0xx1_----
+    for(int i = 0; i <= 15; ++i){
+        int index = 0x101 | ((i & 0x0C) << 0x03) | ((i & 0x03) << 0x01);
+        gba_cpu_arm_table[index] = gba_cpu_arm_branch_exchange;
+        gba_arm_category[index] = gba_arm_branch_exchange;
+    }
 
 
     // Halfword Data Transfer S = 0 H = 1
@@ -323,14 +326,8 @@ void gba_cpu_arm_data_processing(gba_cpu_t* cpu,uint32_t opcode){
         }
 
         if(operation < gba_cpu_tst_operation || operation > gba_cpu_cmn_operation){
-            gba_cpu_reload_pipeline(cpu);
+            cpu->pipeline.reload = true;
         }
-        else{
-            cpu->r[15] += 4;
-        }
-    }
-    else{
-        cpu->r[15] += 4;
     }
 }
 
@@ -343,13 +340,6 @@ void gba_cpu_arm_msr(gba_cpu_t* cpu,uint32_t opcode){
 
     //Flags
     if(opcode & (1 << 19)) mask |= 0xF0000000;
-
-    // Status
-    //if(opcode & (1 << 18)) mask |= 0x00FF0000;
-
-    // Extended
-    //if(opcode & (1 << 17)) mask |= 0x0000FF00;
-
     //Control
     if(opcode & (1 << 16)) mask |= 0x000000FF;
 
@@ -373,24 +363,21 @@ void gba_cpu_arm_msr(gba_cpu_t* cpu,uint32_t opcode){
     uint8_t mode = cpu->cpsr & gba_cpu_mode_flag;
 
     // Since there is no SPSR for User/System modes, nothing is done according to the ROM psr.gba
-    if(is_spsr && mode != gba_cpu_user_mode && mode != gba_cpu_system_mode){
+    if(is_spsr){
+        if(mode != gba_cpu_user_mode && mode != gba_cpu_system_mode){
+            uint8_t mode_bank = gba_cpu_mode_bank[mode];
 
-        uint8_t mode_bank = gba_cpu_mode_bank[mode];
-
-        cpu->spsr[mode_bank] = (value & mask) | (cpu->spsr[mode_bank] & ~mask) | 0x10;
+            cpu->spsr[mode_bank] = (value & mask) | (cpu->spsr[mode_bank] & ~mask) | 0x10;
+        }
     }
-    else if(!is_spsr){
+    else{
         // In user mode, the CPSR control bits cannot be modified.
         if(mode == gba_cpu_user_mode){
             mask &= ~0x000000FF;
         }
         
-        // TODO: Handling if the Thumb bit is set
-
         gba_cpu_set_cpsr(cpu,(value & mask) | (cpu->cpsr & ~mask));
     }
-
-    cpu->r[15] += 4;
 }
 
 void gba_cpu_arm_mrs(gba_cpu_t* cpu,uint32_t opcode){
@@ -410,10 +397,7 @@ void gba_cpu_arm_mrs(gba_cpu_t* cpu,uint32_t opcode){
     }
 
     if(rd == 15){
-        gba_cpu_reload_pipeline(cpu);
-    }
-    else{
-        cpu->r[15] += 4;
+        cpu->pipeline.reload = true;
     }
 }
 
@@ -429,8 +413,6 @@ void gba_cpu_arm_multiply(gba_cpu_t* cpu,uint32_t opcode){
     uint8_t rs = (opcode >> 8) & 15;
     uint8_t rm = opcode & 15;
 
-    cpu->r[15] += 4;
-
     uint32_t result = cpu->r[rm] * cpu->r[rs];
     
     if(accumulate){
@@ -445,10 +427,8 @@ void gba_cpu_arm_multiply(gba_cpu_t* cpu,uint32_t opcode){
         // TODO: The C flag is set to a meaningless value, but how is that value calculated?
     }
 
-    cpu->r[rd] = result;
-
-    if(rd == 15){
-        gba_cpu_reload_pipeline(cpu);
+    if(rd != 15){
+        cpu->r[rd] = result;
     }
 }
 
@@ -463,8 +443,6 @@ void gba_cpu_arm_multiply_long(gba_cpu_t* cpu,uint32_t opcode){
     uint8_t rdlo = (opcode >> 12) & 15;
     uint8_t rs = (opcode >> 8) & 15;
     uint8_t rm = opcode & 15;
-
-    cpu->r[15] += 4;
     
     uint64_t result = 0;
     
@@ -490,11 +468,11 @@ void gba_cpu_arm_multiply_long(gba_cpu_t* cpu,uint32_t opcode){
         // TODO: The C and V flags are defined with meaningless values, but how are these values ​​calculated?
     }
 
-    cpu->r[rdlo] = result;
-    cpu->r[rdhi] = result >> 32;
-
-    if(rdlo == 15 || rdhi == 15){
-        gba_cpu_reload_pipeline(cpu);
+    if(rdlo != 15){
+        cpu->r[rdlo] = result;
+    }
+    if(rdhi != 15){
+        cpu->r[rdhi] = result >> 32;
     }
 }
 
@@ -506,30 +484,31 @@ void gba_cpu_arm_single_data_swap(gba_cpu_t* cpu,uint32_t opcode){
     uint8_t rd = (opcode >> 12) & 15;
     uint8_t rm = opcode & 15;
 
-    // TODO: What is the value of Rn or Rm if R15 is used? Instruction +8 or +12?
-    cpu->r[15] += 4;
-
     uint32_t address = cpu->r[rn];
+    uint32_t read = 0x00;
+    uint32_t write = cpu->r[rm] + (rm == 15 ? 4 : 0);
 
-    uint32_t value = 0x00;
+    cpu->gba->memory.bus_locked = true;
 
     if(byte){
-        value = gba_cpu_read_byte(cpu,address,gba_nonsequential_access);
+        read = gba_cpu_read_byte(cpu,address,gba_nonsequential_access);
 
-        gba_cpu_write_byte(cpu,cpu->r[rm],address,gba_nonsequential_access);
+        gba_cpu_write_byte(cpu,write,address,gba_nonsequential_access);
     }
     else{
-        value = gba_cpu_read_word_rotate(cpu,address,gba_nonsequential_access);
+        read = gba_cpu_read_word_rotate(cpu,address,gba_nonsequential_access);
 
-        gba_cpu_write_word(cpu,cpu->r[rm],address,gba_nonsequential_access);
+        gba_cpu_write_word(cpu,write,address,gba_nonsequential_access);
     }
+
+    cpu->gba->memory.bus_locked = false;
 
     gba_cpu_idle_cycle(cpu);
 
-    cpu->r[rd] = value;
+    cpu->r[rd] = read;
 
     if(rd == 15){
-        gba_cpu_reload_pipeline(cpu);
+        cpu->pipeline.reload = true;
     }
 }
 
@@ -584,12 +563,6 @@ void gba_cpu_arm_single_data_transfer(gba_cpu_t* cpu,uint32_t opcode){
 
     if(pre) address += offset;
 
-
-    // When R15 is the source register (Rd) of a register store (STR) instruction, the stored
-    // value will be address of the instruction plus 12.
-    cpu->r[15] += 4;
-
-
     // LDR
     if(load){
         uint32_t value = 0;
@@ -611,11 +584,15 @@ void gba_cpu_arm_single_data_transfer(gba_cpu_t* cpu,uint32_t opcode){
     }
     // STR
     else{
+        // When R15 is the source register (Rd) of a register store (STR) instruction, the stored
+        // value will be address of the instruction plus 12.
+        uint32_t value = cpu->r[rd] + (rd == 15 ? 4 : 0);
+
         if(byte){
-            gba_cpu_write_byte(cpu,cpu->r[rd],address,gba_nonsequential_access);
+            gba_cpu_write_byte(cpu,value,address,gba_nonsequential_access);
         }
         else{
-            gba_cpu_write_word(cpu,cpu->r[rd],address,gba_nonsequential_access);
+            gba_cpu_write_word(cpu,value,address,gba_nonsequential_access);
         }
 
         if(write_back || !pre){
@@ -623,10 +600,8 @@ void gba_cpu_arm_single_data_transfer(gba_cpu_t* cpu,uint32_t opcode){
         }
     }
 
-    // TODO: What happens if Rn is R15 with write-back or post-indexing specified?
-
     if((rd == 15 && load) || (rn == 15 && (write_back || !pre))){
-        gba_cpu_reload_pipeline(cpu);
+        cpu->pipeline.reload = true;
     }
 }
 
@@ -666,10 +641,6 @@ void gba_cpu_arm_block_data_transfer(gba_cpu_t* cpu,uint32_t opcode){
         if(!pre) address += 4;
     }
 
-    // Whenever R15 is stored to memory the stored value is the address of the STM
-    // instruction plus 12.
-    cpu->r[15] += 4;
-
 
     bool r15_in_list = list & (1 << 15);
 
@@ -707,7 +678,7 @@ void gba_cpu_arm_block_data_transfer(gba_cpu_t* cpu,uint32_t opcode){
             
             if(!(list & (1 << i))) continue;
 
-            gba_cpu_write_word(cpu,cpu->r[i],address,access);
+            gba_cpu_write_word(cpu,cpu->r[i] + ((i == 15) ? 4 : 0),address,access);
 
             address += 4;
 
@@ -731,7 +702,7 @@ void gba_cpu_arm_block_data_transfer(gba_cpu_t* cpu,uint32_t opcode){
     }
 
     if((r15_in_list && load) || (rn == 15 && write_back)){
-        gba_cpu_reload_pipeline(cpu);
+        cpu->pipeline.reload = true;
     }
 }
 
@@ -764,12 +735,6 @@ void gba_cpu_arm_halfword_data_transfer(gba_cpu_t* cpu,uint32_t opcode){
 
     if(pre) address += offset;
 
-
-    // When R15 is the source register (Rd) of a Half-word store (STRH) instruction, the
-    // stored address will be address of the instruction plus 12.
-    cpu->r[15] += 4;
-
-
     if(load){
         uint32_t value = 0;
 
@@ -785,42 +750,87 @@ void gba_cpu_arm_halfword_data_transfer(gba_cpu_t* cpu,uint32_t opcode){
         gba_cpu_idle_cycle(cpu);
         
         if(write_back || !pre){
-            cpu->r[rn] += offset;
+            cpu->r[rn] += offset + ((rn == 15) ? 4 : 0);
         }
 
         cpu->r[rd] = value;
     }
     else{
+        // When R15 is the source register (Rd) of a Half-word store (STRH) instruction, the
+        // stored address will be address of the instruction plus 12.
+        uint32_t value = cpu->r[rd] + ((rd == 15) ? 4 : 0);
+
         switch(operation){
             //STRH
-            case 1: gba_cpu_write_halfword(cpu,cpu->r[rd],address,gba_nonsequential_access); break;
-            //TODO: Whats?
-            case 2: gba_cpu_idle_cycle(cpu); break;
-            //TODO: Whats?
-            case 3: gba_cpu_idle_cycle(cpu); break;
+            case 1: gba_cpu_write_halfword(cpu,value,address,gba_nonsequential_access); break;
+            //STRSB
+            case 2: gba_cpu_write_byte(cpu,value,address,gba_nonsequential_access); break;
+            //STRSH
+            case 3: gba_cpu_write_halfword(cpu,value,address,gba_nonsequential_access); break;
         }
 
         if(write_back || !pre){
-            cpu->r[rn] += offset;
+            cpu->r[rn] += offset + ((rn == 15) ? 4 : 0);
         }
     }
 
     if((rd == 15 && load) || (rn == 15 && (write_back || !pre))){
-        gba_cpu_reload_pipeline(cpu);
+        cpu->pipeline.reload = true;
     }
 }
 
 
 void gba_cpu_arm_branch_exchange(gba_cpu_t* cpu,uint32_t opcode){
+    bool is_spsr = opcode & (1 << 22);
+    uint32_t rd = (opcode >> 12) & 15;
     uint32_t rn = cpu->r[opcode & 15];
 
-    cpu->r[15] = rn;
+    uint32_t mask = 0x00;
 
-    if(rn & 1){
-        cpu->cpsr |= gba_cpu_thumb_flag;
+    // Flags
+    if(opcode & (1 << 19)) mask |= 0xF0000000;
+    // Control
+    if(opcode & (1 << 16)) mask |= 0x000000FF;
+
+    uint8_t mode = cpu->cpsr & gba_cpu_mode_flag;
+
+    if(is_spsr){
+        // Since there is no SPSR for User/System modes, nothing is done according to the ROM psr.gba
+        if(mode != gba_cpu_user_mode && mode != gba_cpu_system_mode){
+            
+            uint8_t mode_bank = gba_cpu_mode_bank[mode];
+
+            if(mask == 0xF00000FF){
+                if(rn & 1){
+                    cpu->spsr[mode_bank] |= gba_cpu_thumb_flag;
+                }
+            }
+            else{
+                cpu->spsr[mode_bank] = (rn & mask) | (cpu->spsr[mode_bank] & ~mask) | 0x10;
+            }
+        }
+    }
+    else{
+        if(mask == 0xF00000FF){
+            if(rn & 1){
+                cpu->cpsr |= gba_cpu_thumb_flag;
+            }
+        }
+        else{
+            // In user mode, the CPSR control bits cannot be modified
+            if(mode == gba_cpu_user_mode){
+                mask &= ~0x000000FF;
+            }
+
+            gba_cpu_set_cpsr(cpu,(rn & mask) | (cpu->cpsr & ~mask));
+        }
     }
 
-    gba_cpu_reload_pipeline(cpu);
+    cpu->r[rd] = rn;
+
+    if(rd == 15){
+        cpu->pipeline.reload = true;
+    }
 }
 
 void gba_cpu_arm_branch_and_branch_link(gba_cpu_t* cpu,uint32_t opcode){
@@ -840,7 +850,7 @@ void gba_cpu_arm_branch_and_branch_link(gba_cpu_t* cpu,uint32_t opcode){
 
     cpu->r[15] += offset;
 
-    gba_cpu_reload_pipeline(cpu);
+    cpu->pipeline.reload = true;
 }
 
 
@@ -857,7 +867,7 @@ void gba_cpu_arm_swi(gba_cpu_t* cpu,uint32_t opcode){
 
     cpu->r[15] = gba_cpu_software_interrupt_vector;
 
-    gba_cpu_reload_pipeline(cpu);
+    cpu->pipeline.reload = true;
 }
 
 
@@ -876,5 +886,5 @@ void gba_cpu_arm_undefined(gba_cpu_t* cpu,uint32_t opcode){
 
     cpu->r[15] = gba_cpu_undefined_vector;
 
-    gba_cpu_reload_pipeline(cpu);
+    cpu->pipeline.reload = true;
 }

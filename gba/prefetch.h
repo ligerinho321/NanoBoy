@@ -13,10 +13,11 @@ typedef struct _gba_prefetch_t {
     uint8_t length;
 
     bool full;
-
+    bool clocked;
     bool sequential;
 
     uint8_t countdown;
+
 } gba_prefetch_t;
 
 #ifdef __cplusplus
@@ -27,9 +28,11 @@ void gba_prefetch_init(gba_prefetch_t* prefetch,gba_t* gba);
 
 void gba_prefetch_clock(gba_prefetch_t* prefetch,int cycles);
 
+void gba_prefetch_force_nonsequential(gba_t* gba,uint32_t address);
+
 void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t access,bool word);
 
-void gba_prefetch_reset(gba_prefetch_t* prefetch);
+bool gba_prefetch_reset(gba_prefetch_t* prefetch);
 
 #ifdef __cplusplus
 }

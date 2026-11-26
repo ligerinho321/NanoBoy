@@ -70,7 +70,7 @@ void gba_keypad_update(gba_keypad_t* keypad){
     }
 
     if(irq){
-        keypad->gba->interrupt.flag.v |= gba_interrupt_keypad_flag;
+        gba_interrupt_request(keypad->gba,gba_interrupt_keypad_flag);
     }
 }
 
