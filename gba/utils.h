@@ -14,6 +14,8 @@
 
 #define gba_unused(x) ((void)x)
 
+#define gba_bit(n,b) (((n) >> (b)) & 1)
+
 
 #define gba_list_add_element(list,element,type)\
     type* current = list;\
@@ -80,10 +82,10 @@ enum {
     gba_scanline_hblank_start_cycle = 1006,
 
     gba_scanline_cycles = 1232,
+    gba_scanlines = 228,
 
     gba_vblank_start_scanline = 160,
     
-    gba_scanlines = 228,
     gba_frame_cycles = gba_scanlines * gba_scanline_cycles
 };
 

@@ -509,8 +509,8 @@ void gba_debugger_t::render(){
             ImGui::Text("Sequential: %d",prefetch->sequential);
             ImGui::Text("Countdown: %d",prefetch->countdown);
             ImGui::Text("N: %d S: %d",gba->memory.waitstate_control.ws0_first_access,gba->memory.waitstate_control.ws0_second_access);
-            */
-           
+           */
+
             ImGui::EndTable();
         }
     }

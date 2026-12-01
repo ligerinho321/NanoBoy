@@ -39,11 +39,7 @@ void gba_cpu_idle_cycle(gba_cpu_t* cpu){
     
     cpu->pipeline.access = gba_code_access | gba_nonsequential_access;
 
-    uint64_t cycles = gba_dma_execute(&cpu->gba->dma);
-
-    if(cycles > 0){
-        cpu->idle_parallel_cycles += cycles;
-    }
+    cpu->idle_parallel_cycles += gba_dma_execute(&cpu->gba->dma);
 
     if(!cpu->idle_parallel_cycles){
         gba_schedule_run(cpu->gba,1);
@@ -302,23 +298,7 @@ uint32_t gba_cpu_rrx(uint32_t value,bool* carry){
 }
 
 
-void gba_cpu_multiply_clock(gba_cpu_t* cpu,uint32_t value,bool _signed){
-
-    uint32_t mask = 0xFFFFFF00;
-    
-    while(true){
-        gba_cpu_idle_cycle(cpu);
-        
-        value &= mask;
-
-        if(value == 0 || (_signed && value == mask)) break;
-        
-        mask <<= 8;
-    }
-}
-
-
-void gba_cpu_irq(gba_cpu_t* cpu){
+static inline void gba_cpu_irq(gba_cpu_t* cpu){
     cpu->spsr[gba_cpu_irq_bank] = cpu->cpsr | 0x10;
 
     gba_cpu_set_mode(cpu,gba_cpu_irq_mode);
@@ -337,7 +317,6 @@ void gba_cpu_irq(gba_cpu_t* cpu){
     gba_cpu_reload_pipeline(cpu);
 }
 
-
 void gba_cpu_execute(gba_cpu_t* cpu){
 
     if(cpu->irq_pending && !(cpu->cpsr & gba_cpu_irq_flag)){
@@ -346,7 +325,7 @@ void gba_cpu_execute(gba_cpu_t* cpu){
     }
 
     // DMA should be executed here because, if it triggers a HALT, it must be executed immediately following the transfer.
-    cpu->idle_parallel_cycles = gba_dma_execute(&cpu->gba->dma);
+    cpu->idle_parallel_cycles += gba_dma_execute(&cpu->gba->dma);
 
     // TODO: Use a different type of function to execute the HALT cycles, since the current one causes the next cycle to be N-Sequential.
     if(cpu->halted){
@@ -359,8 +338,6 @@ void gba_cpu_execute(gba_cpu_t* cpu){
     }
 
     gba_cpu_pipeline_t* pipeline = &cpu->pipeline;
-
-    //uint64_t start_cycle = cpu->gba->cycle;
     
     if(pipeline->execute.thumb){
         uint32_t i = (pipeline->execute.opcode & 0x0000FF80) >> 7;
@@ -404,8 +381,6 @@ void gba_cpu_execute(gba_cpu_t* cpu){
 
         pipeline->access = gba_code_access | gba_sequential_access;
     }
-    
-    //uint64_t elapsed = cpu->gba->cycle - start_cycle;
 }
 
 

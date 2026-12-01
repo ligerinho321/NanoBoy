@@ -1,6 +1,7 @@
 #include "arm.h"
 #include "cpu.h"
 #include "gba.h"
+#include "multiplication.h"
 
 gba_cpu_arm_callback_t gba_cpu_arm_table[4096] = {NULL};
 uint8_t gba_arm_category[4096] = {0};
@@ -413,27 +414,31 @@ void gba_cpu_arm_multiply(gba_cpu_t* cpu,uint32_t opcode){
     uint8_t rs = (opcode >> 8) & 15;
     uint8_t rm = opcode & 15;
 
-    uint32_t result = cpu->r[rm] * cpu->r[rs];
-    
+    gba_multi_output_t output = {0};
+
     if(accumulate){
-        result += cpu->r[rn];
         gba_cpu_idle_cycle(cpu);
+        output = gba_mula(cpu->r[rm],cpu->r[rs],cpu->r[rn]);
+    }
+    else{
+        output = gba_mul(cpu->r[rm],cpu->r[rs]);
     }
 
-    gba_cpu_multiply_clock(cpu,cpu->r[rs],true);
+    while(output.cycles--) gba_cpu_idle_cycle(cpu);
 
     if(set_flags){
-        gba_cpu_set_nz_flag(result);
-        // TODO: The C flag is set to a meaningless value, but how is that value calculated?
+        gba_cpu_set_flag(gba_cpu_zero_flag,!output.result);
+        gba_cpu_set_flag(gba_cpu_negative_flag,gba_bit(output.result,31));
+        gba_cpu_set_flag(gba_cpu_carry_flag,output.carry);
     }
 
     if(rd != 15){
-        cpu->r[rd] = result;
+        cpu->r[rd] = output.result;
     }
 }
 
 void gba_cpu_arm_multiply_long(gba_cpu_t* cpu,uint32_t opcode){
-    bool _signed = opcode & (1 << 22);
+    bool sign = opcode & (1 << 22);
     bool accumulate = opcode & (1 << 21);
     bool set_flags = opcode & (1 << 20);
 
@@ -444,35 +449,42 @@ void gba_cpu_arm_multiply_long(gba_cpu_t* cpu,uint32_t opcode){
     uint8_t rs = (opcode >> 8) & 15;
     uint8_t rm = opcode & 15;
     
-    uint64_t result = 0;
-    
-    if(_signed){
-        result = (int64_t)(int32_t)cpu->r[rm] * (int64_t)(int32_t)cpu->r[rs];
-    }
-    else{
-        result = (uint64_t)cpu->r[rm] * (uint64_t)cpu->r[rs];
-    }
+    gba_multi_output_t output = {0};
 
     gba_cpu_idle_cycle(cpu);
 
     if(accumulate){
-        result += ((uint64_t)cpu->r[rdhi] << 32) | cpu->r[rdlo];
         gba_cpu_idle_cycle(cpu);
+
+        if(sign){
+            output = gba_smlal(cpu->r[rm],cpu->r[rs],cpu->r[rdlo],cpu->r[rdhi]);
+        }
+        else{
+            output = gba_umlal(cpu->r[rm],cpu->r[rs],cpu->r[rdlo],cpu->r[rdhi]);
+        }
+    }
+    else{
+        if(sign){
+            output = gba_smull(cpu->r[rm],cpu->r[rs]);
+        }
+        else{
+            output = gba_umull(cpu->r[rm],cpu->r[rs]);
+        }
     }
 
-    gba_cpu_multiply_clock(cpu,cpu->r[rs],_signed);
+    while(output.cycles--) gba_cpu_idle_cycle(cpu);
 
     if(set_flags){
-        gba_cpu_set_flag(gba_cpu_zero_flag,!result);
-        gba_cpu_set_flag(gba_cpu_negative_flag,result & ((uint64_t)1 << 63));
-        // TODO: The C and V flags are defined with meaningless values, but how are these values ​​calculated?
+        gba_cpu_set_flag(gba_cpu_zero_flag,!output.result);
+        gba_cpu_set_flag(gba_cpu_negative_flag,gba_bit(output.result,63));
+        gba_cpu_set_flag(gba_cpu_carry_flag,output.carry);
     }
 
     if(rdlo != 15){
-        cpu->r[rdlo] = result;
+        cpu->r[rdlo] = output.result;
     }
     if(rdhi != 15){
-        cpu->r[rdhi] = result >> 32;
+        cpu->r[rdhi] = output.result >> 32;
     }
 }
 

@@ -567,11 +567,9 @@ void gba_memory_rom_access(gba_memory_t* memory,uint32_t address,uint8_t access,
 
     gba_dma_execute(&gba->dma);
 
-    if(!(address & 0x1FFFF)){
-        access &= ~gba_sequential_access;
-    }
-
     if((access & gba_dma_access) || !(access & gba_code_access)){
+
+        if(!(address & 0x1FFFF)) access &= ~gba_sequential_access;
 
         uint8_t page = (address >> 24) & 7;
 
@@ -732,23 +730,23 @@ static void gba_memory_write_register_raw(gba_memory_t* memory,uint8_t value,uin
             // Interrupt Enable
             case 0x04000200:{
                 memory->gba->interrupt.pending_enable.b[0] = value;
-                gba_schedule_add(memory->gba,gba_event_interrupt_write_register,0,memory->gba->cycle + 1);
+                gba_schedule_add(memory->gba,gba_event_interrupt_update_register,memory->gba->cycle + 1);
                 break;
             }
             case 0x04000201:{
                 memory->gba->interrupt.pending_enable.b[1] = value & 0x3F;
-                gba_schedule_add(memory->gba,gba_event_interrupt_write_register,0,memory->gba->cycle + 1);
+                gba_schedule_add(memory->gba,gba_event_interrupt_update_register,memory->gba->cycle + 1);
                 break;
             }
             // Interrupt Flag
             case 0x04000202:{
                 memory->gba->interrupt.pending_flag.b[0] &= ~value;
-                gba_schedule_add(memory->gba,gba_event_interrupt_write_register,0,memory->gba->cycle + 1);
+                gba_schedule_add(memory->gba,gba_event_interrupt_update_register,memory->gba->cycle + 1);
                 break;
             }
             case 0x04000203:{
                 memory->gba->interrupt.pending_flag.b[1] &= ~(value & 0x3F);
-                gba_schedule_add(memory->gba,gba_event_interrupt_write_register,0,memory->gba->cycle + 1);
+                gba_schedule_add(memory->gba,gba_event_interrupt_update_register,memory->gba->cycle + 1);
                 break;
             }
 
@@ -761,7 +759,7 @@ static void gba_memory_write_register_raw(gba_memory_t* memory,uint8_t value,uin
             // Interrupt Master Enable
             case 0x04000208:{
                 memory->gba->interrupt.pending_master_enabled = (value & 0x01) != 0x00;
-                gba_schedule_add(memory->gba,gba_event_interrupt_write_register,0,memory->gba->cycle + 1);
+                gba_schedule_add(memory->gba,gba_event_interrupt_update_register,memory->gba->cycle + 1);
                 break;
             }
             case 0x04000209: break;

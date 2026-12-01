@@ -26,7 +26,7 @@ void gba_timer_schdule_next_overflow(gba_timer_t* timer,int index){
 
     uint64_t overflow_cycle = counter->start_cycle + ((0x10000 - counter->value.v) << shift);
 
-    gba_schedule_add(timer->gba,gba_event_timer0_overflow + index,0,overflow_cycle);
+    gba_schedule_add(timer->gba,gba_event_timer0_overflow + index,overflow_cycle);
 }
 
 void gba_timer_overflow(gba_timer_t* timer,int index){
@@ -101,7 +101,7 @@ void gba_timer_write_pending_control(gba_timer_t* timer,int index){
     uint64_t prescaler_offset = timer->gba->cycle & gba_prescaler_mask[control->prescaler];
 
     if(!control->enabled && new_enabled){
-        gba_schedule_add(timer->gba,gba_event_timer0_load_value + index,1,timer->gba->cycle + 1);
+        gba_schedule_add(timer->gba,gba_event_timer0_load_value + index,timer->gba->cycle + 1);
         counter->start_cycle = timer->gba->cycle - prescaler_offset;
     }
     else if(control->countup && !new_countup && new_enabled){
@@ -140,7 +140,7 @@ void gba_timer_write_register_raw(gba_timer_t* timer,uint8_t value,uint32_t addr
             
             timer->counter[index].pending_reload_value.b[address & 0x01] = value;
 
-            gba_schedule_add(timer->gba,gba_event_timer0_write_reload + index,2,timer->gba->cycle + 1);
+            gba_schedule_add(timer->gba,gba_event_timer0_write_reload + index,timer->gba->cycle + 1);
             break;
         }
     //  TM0CNT_H         TM1CNT_H         TM2CNT_H         TM3CNT_H
@@ -150,7 +150,7 @@ void gba_timer_write_register_raw(gba_timer_t* timer,uint8_t value,uint32_t addr
             
             timer->counter[index].pending_control = value;
 
-            gba_schedule_add(timer->gba,gba_event_timer0_write_control + index,3,timer->gba->cycle + 1);
+            gba_schedule_add(timer->gba,gba_event_timer0_write_control + index,timer->gba->cycle + 1);
             break;
         }
     }

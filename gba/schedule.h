@@ -2,14 +2,16 @@
 
 #include "utils.h"
 
-typedef enum _gba_event_id_t {    
+typedef enum _gba_event_id_t {
     gba_event_ppu,
     
     gba_event_dma0_pending,
     gba_event_dma1_pending,
     gba_event_dma2_pending,
     gba_event_dma3_pending,
-    
+
+    gba_event_serial_transfer,
+
     gba_event_timer0_overflow,
     gba_event_timer1_overflow,
     gba_event_timer2_overflow,
@@ -30,7 +32,7 @@ typedef enum _gba_event_id_t {
     gba_event_timer2_write_control,
     gba_event_timer3_write_control,
 
-    gba_event_interrupt_write_register,
+    gba_event_interrupt_update_register,
     gba_event_interrupt_update_pending_irq,
     gba_event_interrupt_update_irq_line,
 
@@ -59,7 +61,7 @@ void gba_schedule_init(gba_schedule_t* schedule,gba_t* gba);
 
 void gba_schedule_run(gba_t* gba,int cycles);
 
-void gba_schedule_add(gba_t* gba,uint8_t id,uint8_t priority,uint64_t cycle);
+void gba_schedule_add(gba_t* gba,uint8_t id,uint64_t cycle);
 
 void gba_schedule_remove(gba_t* gba,uint8_t id);
 

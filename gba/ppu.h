@@ -134,6 +134,8 @@ typedef struct _gba_ppu_t {
     uint8_t vram[gba_vram_length];
     uint8_t oam[gba_oam_length];
 
+    bool dma_capture_latch;
+    
     uint64_t frame_count;
 
     uint64_t last_event_cycle;

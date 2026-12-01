@@ -30,9 +30,7 @@ typedef struct _gba_interrupt_t {
     gba_halfword_t pending_flag;
     bool pending_master_enabled;
 
-    bool new_pending_irq;
     bool pending_irq;
-
     bool new_irq_line;
     bool irq_line;
 } gba_interrupt_t;
@@ -44,11 +42,9 @@ extern "C" {
 void gba_interrupt_init(gba_interrupt_t* interrupt,gba_t* gba);
 
 void gba_interrupt_request(gba_t* gba,uint16_t flag);
-
-void gba_interrupt_update_irq_line(gba_interrupt_t* interrupt);
+void gba_interrupt_update_register(gba_interrupt_t* interrupt);
 void gba_interrupt_update_pending_irq(gba_interrupt_t* interrupt);
-
-void gba_interrupt_write_pending_register(gba_interrupt_t* interrupt);
+void gba_interrupt_update_irq_line(gba_interrupt_t* interrupt);
 
 void gba_interrupt_reset(gba_interrupt_t* interrupt);
 

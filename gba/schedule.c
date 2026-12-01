@@ -1,6 +1,20 @@
 #include "schedule.h"
 #include "gba.h"
 
+static const uint8_t gba_event_priority[gba_event_id_count] = {
+    3,
+    0,0,0,0,
+    3,
+    3,3,3,3,
+    4,4,4,4,
+    5,5,5,5,
+    6,6,6,6,
+    2,
+    1,
+    0,
+};
+
+
 void gba_schedule_init(gba_schedule_t* schedule,gba_t* gba){
     schedule->gba = gba;
 }
@@ -36,6 +50,10 @@ void gba_schedule_run(gba_t* gba,int cycles){
                 gba_schedule_remove(gba,event->id);
                 break;
             }
+
+            case gba_event_serial_transfer:
+                gba_serial_transfer(&gba->serial);
+                break;
 
             case gba_event_timer0_overflow:
             case gba_event_timer1_overflow:
@@ -77,14 +95,14 @@ void gba_schedule_run(gba_t* gba,int cycles){
                 break;
             }
 
-            case gba_event_interrupt_write_register:
-                gba_interrupt_write_pending_register(&gba->interrupt);
-                break;
-            case gba_event_interrupt_update_irq_line:
-                gba_interrupt_update_irq_line(&gba->interrupt);
+            case gba_event_interrupt_update_register:
+                gba_interrupt_update_register(&gba->interrupt);
                 break;
             case gba_event_interrupt_update_pending_irq:
                 gba_interrupt_update_pending_irq(&gba->interrupt);
+                break;
+            case gba_event_interrupt_update_irq_line:
+                gba_interrupt_update_irq_line(&gba->interrupt);
                 break;
             
             default:
@@ -96,7 +114,7 @@ void gba_schedule_run(gba_t* gba,int cycles){
     gba->cycle = target_cycle;
 }
 
-void gba_schedule_add(gba_t* gba,uint8_t id,uint8_t priority,uint64_t cycle){
+void gba_schedule_add(gba_t* gba,uint8_t id,uint64_t cycle){
 
     gba_schedule_t* schedule = &gba->schedule;
 
@@ -106,7 +124,7 @@ void gba_schedule_add(gba_t* gba,uint8_t id,uint8_t priority,uint64_t cycle){
     schedule->avaliable = event->next;
 
     event->id = id;
-    event->priority = priority;
+    event->priority = gba_event_priority[id];
     event->cycle = cycle;
 
     if(schedule->pending != NULL){
@@ -117,7 +135,7 @@ void gba_schedule_add(gba_t* gba,uint8_t id,uint8_t priority,uint64_t cycle){
         while(true){
             if(current == NULL || current->cycle > cycle) break;
 
-            if(current->cycle == cycle && current->priority > priority) break;
+            if(current->cycle == cycle && current->priority >= event->priority) break;
 
             prev = current;
             current = current->next;

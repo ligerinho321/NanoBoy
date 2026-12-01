@@ -33,45 +33,46 @@ void gba_keypad_remove_callback(gba_t* gba){
 }
 
 
-void gba_keypad_update(gba_keypad_t* keypad){
+void gba_keypad_update_status(gba_keypad_t* keypad){
 
     if(!keypad->callback) return;
 
     keypad->callback(keypad->callback_data,keypad->status);
 
-    if(!keypad->irq_enabled) return;
+    gba_keypad_update_irq_line(keypad);
+}
 
-    bool irq = false;
+void gba_keypad_update_irq_line(gba_keypad_t* keypad){
 
-    if(keypad->irq_condition){
-        for(int i = 0; i < gba_button_count; ++i){
+    bool new_irq_line = false;
 
-            if(!keypad->select[i]) continue;
-
-            if(keypad->status[i]){
-                irq = true;
+    if(keypad->irq_enabled){
+        // Logical AND
+        if(keypad->irq_condition){
+            new_irq_line = true;
+            for(int i = 0; i < gba_button_count; ++i){
+                if(keypad->select[i] && !keypad->status[i]){
+                    new_irq_line = false;
+                    break;
+                }
             }
-            else{
-                irq = false;
-                break;
+        }
+        // Logical OR
+        else{
+            for(int i = 0; i < gba_button_count; ++i){
+                if(keypad->select[i] && keypad->status[i]){
+                    new_irq_line = true;
+                    break;
+                }
             }
         }
     }
-    else{
-        for(int i = 0; i < gba_button_count; ++i){
-            
-            if(!keypad->select[i]) continue;
 
-            if(keypad->status[i]){
-                irq = true;
-                break;
-            }
-        }
-    }
-
-    if(irq){
+    if(!keypad->irq_line && new_irq_line){
         gba_interrupt_request(keypad->gba,gba_interrupt_keypad_flag);
     }
+
+    keypad->irq_line = new_irq_line;
 }
 
 
@@ -83,6 +84,7 @@ void gba_keypad_write_register_raw(gba_keypad_t* keypad,uint8_t value,uint32_t a
         // Keypad Control
         case 0x04000132:{
             uint8_t* select = keypad->select;
+            
             select[gba_button_a] = (value & 0x01) != 0x00;
             select[gba_button_b] = (value & 0x02) != 0x00;
             select[gba_button_select] = (value & 0x04) != 0x00;
@@ -91,14 +93,21 @@ void gba_keypad_write_register_raw(gba_keypad_t* keypad,uint8_t value,uint32_t a
             select[gba_button_left] = (value & 0x20) != 0x00;
             select[gba_button_up] = (value & 0x40) != 0x00;
             select[gba_button_down] = (value & 0x80) != 0x00;
+            
+            gba_keypad_update_irq_line(keypad);
+
             break;
         }
         case 0x04000133:{
             uint8_t* select = keypad->select;
+
             select[gba_button_r] = (value & 0x01) != 0x00;
             select[gba_button_l] = (value & 0x02) != 0x00;
+
             keypad->irq_enabled = (value & 0x40) != 0x00;
             keypad->irq_condition = (value & 0x80) != 0x00;
+
+            gba_keypad_update_irq_line(keypad);
             break;
         }
     }
@@ -168,4 +177,5 @@ void gba_keypad_reset(gba_keypad_t* keypad){
     memset(keypad->select,0x00,sizeof(keypad->select));
     keypad->irq_enabled = false;
     keypad->irq_condition = false;
+    keypad->irq_line = false;
 }

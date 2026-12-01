@@ -187,8 +187,6 @@ uint32_t gba_cpu_asr(uint32_t value,uint8_t shift,bool* carry);
 uint32_t gba_cpu_ror(uint32_t value,uint8_t shift,bool* carry);
 uint32_t gba_cpu_rrx(uint32_t value,bool* carry);
 
-void gba_cpu_multiply_clock(gba_cpu_t* cpu,uint32_t value,bool _signed);
-
 void gba_cpu_execute(gba_cpu_t* cpu);
 
 void gba_cpu_reset(gba_cpu_t* cpu);

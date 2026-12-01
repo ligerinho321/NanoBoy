@@ -28,7 +28,7 @@ void gba_ppu_schedule_next_event(gba_ppu_t* ppu){
         next_event_cycle += gba_scanline_cycles - ppu->cycle;
     }
 
-    gba_schedule_add(ppu->gba,gba_event_ppu,0,next_event_cycle);
+    gba_schedule_add(ppu->gba,gba_event_ppu,next_event_cycle);
 }
 
 
@@ -47,7 +47,9 @@ void gba_ppu_update(gba_ppu_t* ppu){
                 gba_interrupt_request(ppu->gba,gba_interrupt_lcd_hblank_flag);
             }
 
-            gba_dma_trigger(&ppu->gba->dma,gba_dma_hblank_trigger);
+            if(ppu->scanline < gba_vblank_start_scanline){
+                gba_dma_trigger(&ppu->gba->dma,gba_dma_hblank_trigger);
+            }
         }
         else if(ppu->cycle >= gba_scanline_cycles){
 
@@ -56,6 +58,10 @@ void gba_ppu_update(gba_ppu_t* ppu){
             ppu->lcd_status.hblank_flag = false;
 
             ++ppu->scanline;
+
+            if(ppu->dma_capture_latch && ppu->scanline >= 2 && ppu->scanline < gba_vblank_start_scanline + 2){
+                gba_dma_trigger_channel(&ppu->gba->dma,3,gba_dma_video_capture_trigger);
+            }
 
             if(ppu->scanline == ppu->lcd_status.lyc){
 
@@ -79,15 +85,19 @@ void gba_ppu_update(gba_ppu_t* ppu){
 
                 ++ppu->frame_count;
                 
-                gba_keypad_update(&ppu->gba->keypad);
+                gba_keypad_update_status(&ppu->gba->keypad);
 
                 gba_dma_trigger(&ppu->gba->dma,gba_dma_vblank_trigger);
             }
-            else if(ppu->scanline >= gba_scanlines){
-
-                ppu->scanline = 0;
-
+            else if(ppu->scanline == gba_vblank_start_scanline + 2){
+                gba_dma_channel_t* channel = ppu->gba->dma.channel + 3;
+                ppu->dma_capture_latch = channel->control.enabled && channel->control.trigger == gba_dma_video_capture_trigger;
+            }
+            else if(ppu->scanline == gba_scanlines - 1){
                 ppu->lcd_status.vblank_flag = false;
+            }
+            else if(ppu->scanline >= gba_scanlines){
+                ppu->scanline = 0;
             }
         }
 
@@ -747,6 +757,8 @@ void gba_ppu_reset(gba_ppu_t* ppu){
     memset(ppu->cram,0x00,sizeof(ppu->cram));
     memset(ppu->vram,0x00,sizeof(ppu->vram));
     memset(ppu->oam,0x00,sizeof(ppu->oam));
+
+    ppu->dma_capture_latch = false;
 
     ppu->frame_count = 0;
 

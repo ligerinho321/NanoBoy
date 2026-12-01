@@ -9,13 +9,17 @@ void gba_dma_init(gba_dma_t* dma,gba_t* gba){
 }
 
 
-void gba_dma_trigger(gba_dma_t* dma,uint8_t trigger){
-    for(int i = 0; i < 4; ++i){
-        gba_dma_channel_t* channel = dma->channel + i;
+void gba_dma_trigger_channel(gba_dma_t* dma,uint8_t index,uint8_t trigger){
+    gba_dma_channel_t* channel = dma->channel + index;
 
-        if(channel->control.enabled && channel->control.trigger == trigger){
-            gba_schedule_add(dma->gba,gba_event_dma0_pending + i,0,dma->gba->cycle + 2);
-        }
+    if(channel->control.enabled && channel->control.trigger == trigger){
+        gba_schedule_add(dma->gba,gba_event_dma0_pending + index,dma->gba->cycle + 2);
+    }
+}
+
+void gba_dma_trigger(gba_dma_t* dma,uint8_t trigger){
+    for(uint8_t i = 0; i < 4; ++i){
+        gba_dma_trigger_channel(dma,i,trigger);
     }
 }
 
@@ -67,7 +71,7 @@ void gba_dma_execute_channel(gba_dma_t* dma,uint8_t index){
     gba_dma_channel_t* channel = dma->channel + index;
     gba_dma_control_t* control = &channel->control;
 
-    uint16_t count = channel->latch_count;
+    uint32_t count = channel->latch_count;
 
     if(!count){
         count = (index == 3) ? 0x10000 : 0x4000;
@@ -223,7 +227,11 @@ void gba_dma_execute_channel(gba_dma_t* dma,uint8_t index){
     channel->pending = false;
 
     // Segundo a ROM de teste dma_repeat_immediate.gba o repeat é ignorado sé o DMA for do tipo Immediately
-    if(!channel->control.repeat || channel->control.trigger == gba_dma_immediately_trigger){
+    if(
+        !channel->control.repeat ||
+        (channel->control.trigger == gba_dma_immediately_trigger) ||
+        (index == 3 && control->trigger == gba_dma_video_capture_trigger && dma->gba->ppu.scanline >= gba_vblank_start_scanline + 1)
+    ){
         channel->control.enabled = false;
     }
     else{
@@ -264,17 +272,18 @@ static inline void gba_dma_write_control_msb(gba_dma_t* dma,uint8_t index,uint8_
     bool enabled = (value & 0x80) != 0x00;
 
     if(!control->enabled && enabled){
+        
+        control->enabled = true;
+
         channel->latch_src_address = channel->src_address.v;
         channel->latch_dst_address = channel->dst_address.v;
-
         channel->latch_count = channel->count.v;
 
-        if(control->trigger == gba_dma_immediately_trigger){
-            gba_schedule_add(dma->gba,gba_event_dma0_pending + index,0,dma->gba->cycle + 2);
-        }
+        gba_dma_trigger_channel(dma,index,gba_dma_immediately_trigger);
     }
-
-    control->enabled = enabled;
+    else{
+        control->enabled = enabled;
+    }
 }
 
 

@@ -1,6 +1,7 @@
 #include "thumb.h"
 #include "cpu.h"
 #include "gba.h"
+#include "multiplication.h"
 
 gba_cpu_thumb_callback_t gba_cpu_thumb_table[512] = {NULL};
 uint8_t gba_thumb_category[512] = {0};
@@ -359,14 +360,15 @@ void gba_cpu_thumb_alu_operations(gba_cpu_t* cpu,uint16_t opcode){
             break;
         }
         case gba_cpu_mul_operation:{
-            uint32_t result = cpu->r[rd] * cpu->r[rs];
-            
-            gba_cpu_multiply_clock(cpu,cpu->r[rd],true);
+            gba_multi_output_t output = gba_mul(cpu->r[rs],cpu->r[rd]);
 
-            gba_cpu_set_nz_flag(result);
-            // TODO: The C flag is set to a meaningless value, but how is that value calculated?
+            while(output.cycles--) gba_cpu_idle_cycle(cpu);
 
-            cpu->r[rd] = result;
+            gba_cpu_set_flag(gba_cpu_zero_flag,!output.result);
+            gba_cpu_set_flag(gba_cpu_negative_flag,gba_bit(output.result,31));
+            gba_cpu_set_flag(gba_cpu_carry_flag,output.carry);
+
+            cpu->r[rd] = output.result;
             break;
         }
         case gba_cpu_bic_operation:{
