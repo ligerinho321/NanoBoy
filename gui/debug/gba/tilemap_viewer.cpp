@@ -133,11 +133,12 @@ void gba_tilemap_viewer_t::update_piece_tilemap(uint8_t* pixels,int pitch,uint32
             bool horizontal_flip = (entry & 0x0400) != 0x00;
             bool vertical_flip = (entry & 0x0800) != 0x00;
 
-            uint32_t tile_address = tile_base_address + tile_index * (bpp8 ? 64 : 32);
-
             //assert(tile_address < 0x10000);
 
             if constexpr (bpp8){
+
+                uint32_t tile_address = tile_base_address + (tile_index << 6);
+
                 for(int y = 0; y < 8; ++y){
                     
                     uint8_t y_offset = (vertical_flip ? 7 - y : y) * 8;
@@ -160,6 +161,8 @@ void gba_tilemap_viewer_t::update_piece_tilemap(uint8_t* pixels,int pitch,uint32
                 }
             }
             else{
+                uint16_t tile_address = tile_base_address + (tile_index << 5);
+                
                 uint8_t palette_index = (entry >> 0x0C) & 0x0F;
 
                 SDL_Color* palette = bg_palette.colors32 + palette_index * 16;

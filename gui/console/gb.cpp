@@ -51,6 +51,24 @@ void gb_console_t::joypad_callback(void* data,gb_joypad_button_state_t* button_s
 }
 
 
+
+void gb_console_t::create_screen_texture(){
+
+    if(screen_texture != nullptr){
+        SDL_DestroyTexture(screen_texture);
+    }
+
+    screen_texture = SDL_CreateTexture(
+        nanoboy->renderer,
+        SDL_PIXELFORMAT_RGB24,
+        SDL_TEXTUREACCESS_STREAMING,
+        gb_screen_width,
+        gb_screen_height
+    );
+
+    clear_texture(screen_texture,gb_screen_height);
+}
+
 void gb_console_t::update_screen_texture(){
     uint8_t* pixels = nullptr;
     int pitch = 0;

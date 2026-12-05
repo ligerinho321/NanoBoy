@@ -3,6 +3,7 @@
 
 static const uint8_t gba_event_priority[gba_event_id_count] = {
     3,
+    3,
     0,0,0,0,
     3,
     3,3,3,3,
@@ -35,9 +36,11 @@ void gba_schedule_run(gba_t* gba,int cycles){
         gba->cycle = event->cycle;
 
         switch(event->id){
-            case gba_event_ppu:
-                gba_ppu_update(&gba->ppu);
-                gba_ppu_schedule_next_event(&gba->ppu);
+            case gba_event_ppu_hblank:
+                gba_ppu_hblank(&gba->ppu);
+                break;
+            case gba_event_ppu_end_scanline:
+                gba_ppu_end_scanline(&gba->ppu);
                 break;
             
             case gba_event_dma0_pending:

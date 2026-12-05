@@ -23,6 +23,7 @@ public:
     
     ~gba_console_t();
     
+    void create_screen_texture() override;
     void update_screen_texture() override;
 
     bool take_screenshot(const char* path) override;
@@ -118,7 +119,7 @@ public:
     }
 
     float fps() const noexcept override {
-        return 0.0f;
+        return gba->frame_timer.fps;
     }
 
     int screen_width() const noexcept override {
@@ -130,15 +131,15 @@ public:
     }
 
     int screen_bytes_per_pixel() const noexcept override {
-        return gba_screen_bytes_per_pixel;
+        return 4;
     }
 
     int screen_pitch() const noexcept override {
-        return gba_screen_pitch;
+        return screen_width() * screen_bytes_per_pixel();
     }
 
     int screen_length() const noexcept override {
-        return gba_screen_length;
+        return screen_pitch() * screen_height();
     }
 
     int type() const noexcept override {

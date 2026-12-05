@@ -8,6 +8,13 @@
 #include <errno.h>
 #include <assert.h>
 #include <ctype.h>
+#include <time.h> // nanosleep(), clock_gettime(), time()
+
+
+#ifdef _WIN32
+#include <windows.h> // Sleep(), QueryPerformanceFrequency(), QueryPerformanceCounter(), CreateThread(), WaitForSingleObject()
+#endif
+
 
 #define gba_printf_errno(f) fprintf(stderr,"function: %s line: %d %s: %s\n",__func__,__LINE__,#f,strerror(errno))
 #define gba_printf_error(e) fprintf(stderr,"function: %s line: %d error: %s\n",__func__,__LINE__,e)
@@ -75,11 +82,9 @@ enum {
 
     gba_screen_width = 240,
     gba_screen_height = 160,
-    gba_screen_bytes_per_pixel = 3,
-    gba_screen_pitch = gba_screen_width * gba_screen_bytes_per_pixel,
-    gba_screen_length = gba_screen_pitch * gba_screen_height,
+    gba_screen_length = gba_screen_width * gba_screen_height,
 
-    gba_scanline_hblank_start_cycle = 1006,
+    gba_scanline_hblank_start_cycle = 1007,
 
     gba_scanline_cycles = 1232,
     gba_scanlines = 228,
@@ -109,9 +114,32 @@ typedef struct _gba_ppu_handler_t {
     struct _gba_ppu_handler_t* next;
 } gba_ppu_handler_t;
 
+
+typedef struct _gba_frame_timer_t {
+    uint32_t frame_count;
+    uint32_t cycles;
+    float fps;
+#ifdef _WIN32
+    LARGE_INTEGER freq;
+    LARGE_INTEGER last;
+#else
+    struct timespec last;
+#endif
+} gba_frame_timer_t;
+
+
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+void gba_frame_timer_init(gba_frame_timer_t* frame_timer);
+
+void gba_frame_timer_clock(gba_frame_timer_t* frame_timer);
+
+void gba_frame_timer_start(gba_frame_timer_t* frame_timer);
+
+void gba_frame_timer_stop(gba_frame_timer_t* frame_timer);
+
 
 bool gba_save_file(const char* filename,void* data,size_t len);
 bool gba_load_file(const char* filename,void** data,size_t* len);

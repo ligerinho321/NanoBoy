@@ -32,8 +32,41 @@ void gba_console_t::keypad_callback(void* data,uint8_t* status){
 }
 
 
-void gba_console_t::update_screen_texture(){
+void gba_console_t::create_screen_texture(){
+    if(screen_texture != nullptr){
+        SDL_DestroyTexture(screen_texture);
+    }
 
+    screen_texture = SDL_CreateTexture(
+        nanoboy->renderer,
+        SDL_PIXELFORMAT_RGBA32,
+        SDL_TEXTUREACCESS_STREAMING,
+        screen_width(),
+        screen_height()
+    );
+
+    clear_texture(screen_texture,screen_height());
+}
+
+void gba_console_t::update_screen_texture(){
+    uint8_t* dst = nullptr;
+    int pitch = 0;
+    SDL_LockTexture(screen_texture,nullptr,(void**)&dst,&pitch);
+
+    uint16_t* src = gba->ppu.screen;
+
+    for(int i = 0; i < gba_screen_length; ++i){
+
+        SDL_Color color = rgb15_to_rgba32(*src++);
+
+        *dst++ = color.r;
+        *dst++ = color.g;
+        *dst++ = color.b;
+        *dst++ = color.a;
+    }
+
+
+    SDL_UnlockTexture(screen_texture);
 }
 
 

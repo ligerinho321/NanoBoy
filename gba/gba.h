@@ -39,6 +39,7 @@ typedef struct _gba_t {
     gba_boot_t boot;
     gba_schedule_t schedule;
 
+    gba_frame_timer_t frame_timer;
     gba_breakpoint_manager_t breakpoint_manager;
     
     uint64_t cycle;

@@ -24,7 +24,8 @@ gba_t* gba_new(){
     gba_cartridge_init(&gba->cartridge,gba);
     gba_boot_init(&gba->boot,gba);
     gba_schedule_init(&gba->schedule,gba);
-    
+
+    gba_frame_timer_init(&gba->frame_timer);
     gba_breakpoint_manager_init(&gba->breakpoint_manager,gba);
 
     return gba;
@@ -55,12 +56,20 @@ bool gba_insert_cartridge_from_memory(gba_t* gba,uint8_t* rom,size_t length){
 
     gba_reset(gba);
 
+    if(!gba->paused){
+        gba_frame_timer_start(&gba->frame_timer);
+    }
+
     return true;
 }
 
 void gba_remove_cartridge(gba_t* gba){
+    
     gba_cartridge_unload(&gba->cartridge);
+
     gba->cartridge_inserted = false;
+
+    gba_frame_timer_stop(&gba->frame_timer);
 }
 
 
@@ -71,11 +80,13 @@ void gba_pause(gba_t* gba,bool paused){
 
     if(gba->paused){
         // TODO: Sync events
+        gba_frame_timer_stop(&gba->frame_timer);
     }
     else{
         if(gba->breakpoint_manager.enabled){
             gba->breakpoint_manager.last_check_address = gba->cpu.pipeline.execute.address;
         }
+        gba_frame_timer_start(&gba->frame_timer);
     }
 }
 

@@ -3,7 +3,8 @@
 #include "utils.h"
 
 typedef enum _gba_event_id_t {
-    gba_event_ppu,
+    gba_event_ppu_hblank,
+    gba_event_ppu_end_scanline,
     
     gba_event_dma0_pending,
     gba_event_dma1_pending,

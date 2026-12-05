@@ -39,6 +39,7 @@ public:
 
     ~gb_console_t();
 
+    void create_screen_texture() override;
     void update_screen_texture() override;
 
     bool take_screenshot(const char* path) override;

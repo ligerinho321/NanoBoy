@@ -4,6 +4,7 @@
 
 typedef struct _gba_ppu_lcd_control_t {
     uint8_t bg_mode : 3;
+    bool reserved : 1;
     bool frame_select : 1;
     bool hblank_interval_free : 1;
     bool obj_vram_mapping : 1;
@@ -44,59 +45,69 @@ typedef struct _gba_ppu_bg_scroll_t {
     gba_halfword_t y;
 } gba_ppu_bg_scroll_t;
 
-typedef struct _gba_ppu_bg_affine_t {
+typedef struct _gba_ppu_affine_t {
     gba_halfword_t dx;
     gba_halfword_t dmx;
     gba_halfword_t dy;
     gba_halfword_t dmy;
     gba_word_t x;
     gba_word_t y;
-} gba_ppu_bg_affine_t;
+    int32_t latch_x;
+    int32_t latch_y;
+} gba_ppu_affine_t;
 
-typedef struct _gba_ppu_win_size_t {
-    uint8_t x1;
-    uint8_t y1;
-    uint8_t x2;
-    uint8_t y2;
-} gba_ppu_win_size_t;
-
-typedef struct _gba_ppu_win_control_t {
-    bool bg0_enabled : 1;
-    bool bg1_enabled : 1;
-    bool bg2_enabled : 1;
-    bool bg3_enabled : 1;
-    bool obj_enabled : 1;
-    bool special_effect : 1;
-} gba_ppu_win_control_t;
+typedef struct _gba_ppu_win_rect_t {
+    uint8_t min_x;
+    uint8_t min_y;
+    uint8_t max_x;
+    uint8_t max_y;
+} gba_ppu_win_rect_t;
 
 typedef struct _gba_ppu_mosaic_size_t {
     uint8_t width : 4;
     uint8_t height : 4;
 } gba_ppu_mosaic_size_t;
 
-typedef struct _gba_ppu_special_effect_t {
-    bool bg0_first_target : 1;
-    bool bg1_first_target : 1;
-    bool bg2_first_target : 1;
-    bool bg3_first_target : 1;
-    bool obj_first_target : 1;
-    bool bd_first_target : 1;
-
-    uint8_t effect : 2;
-
-    bool bg0_second_target : 1;
-    bool bg1_second_target : 1;
-    bool bg2_second_target : 1;
-    bool bg3_second_target : 1;
-    bool obj_second_target : 1;
-    bool bd_second_target : 1;
+typedef union _gba_ppu_special_effect_t {
+    struct{
+        bool bg0_first_target : 1;
+        bool bg1_first_target : 1;
+        bool bg2_first_target : 1;
+        bool bg3_first_target : 1;
+        bool obj_first_target : 1;
+        bool bd_first_target : 1;
+        uint8_t mode : 2;
+        bool bg0_second_target : 1;
+        bool bg1_second_target : 1;
+        bool bg2_second_target : 1;
+        bool bg3_second_target : 1;
+        bool obj_second_target : 1;
+        bool bd_second_target : 1;
+        uint8_t unused : 2;
+    };
+    uint8_t b[2];
+    uint16_t v;
 } gba_ppu_special_effect_t;
 
 typedef struct _gba_ppu_ev_t {
-    uint8_t a : 5;
-    uint8_t b : 5;
-    uint8_t y : 5;
+    uint8_t a;
+    uint8_t b;
+    uint8_t y;
 } gba_ppu_ev_t;
+
+typedef struct _gba_ppu_obj_pixel_t {
+    uint16_t color;
+    uint8_t priority;
+    bool opaque;
+    bool semi_transparent;
+    bool mosaic;
+} gba_ppu_obj_pixel_t;
+
+typedef struct _gba_ppu_merge_order_t {
+    uint8_t layer;
+    uint8_t priority;
+} gba_ppu_merge_order_t;
+
 
 typedef struct _gba_ppu_t {
     gba_t* gba;
@@ -108,21 +119,20 @@ typedef struct _gba_ppu_t {
     gba_ppu_lcd_status_t lcd_status;
     
     uint8_t scanline;
-    uint16_t cycle;
     
     gba_ppu_bg_control_t bg_control[4];
     
     gba_ppu_bg_scroll_t bg_scroll[4];
     
-    gba_ppu_bg_affine_t bg2_affine;
-    gba_ppu_bg_affine_t bg3_affine;
+    gba_ppu_affine_t bg2_affine;
+    gba_ppu_affine_t bg3_affine;
 
-    gba_ppu_win_size_t win_size[2];
+    gba_ppu_win_rect_t win_rect[2];
 
-    gba_ppu_win_control_t win0_control;
-    gba_ppu_win_control_t win1_control;
-    gba_ppu_win_control_t obj_win_control;
-    gba_ppu_win_control_t out_win_control;
+    uint8_t win0_mask;
+    uint8_t win1_mask;
+    uint8_t obj_win_mask;
+    uint8_t out_win_mask;
 
     gba_ppu_mosaic_size_t bg_mosaic_size;
     gba_ppu_mosaic_size_t obj_mosaic_size;
@@ -133,12 +143,21 @@ typedef struct _gba_ppu_t {
     uint8_t cram[gba_cram_length];
     uint8_t vram[gba_vram_length];
     uint8_t oam[gba_oam_length];
-
-    bool dma_capture_latch;
     
-    uint64_t frame_count;
+    bool dma_capture_latch;
+    uint8_t forced_blank_cycles;
+    
+    uint16_t bg_scanline[4][gba_screen_width];
 
-    uint64_t last_event_cycle;
+    gba_ppu_obj_pixel_t obj_scanline[gba_screen_width];
+    bool obj_window[gba_screen_width];
+
+    gba_ppu_merge_order_t merge_order[8];
+    uint8_t merge_order_count;
+
+    uint16_t screen[gba_screen_length];
+
+    uint64_t frame_count;
 
     gba_ppu_handler_t* handlers;
 } gba_ppu_t;
@@ -149,12 +168,13 @@ extern "C" {
 
 void gba_ppu_init(gba_ppu_t* ppu,gba_t* gb);
 
+
 void gba_ppu_add_handler(gba_t* gba,gba_ppu_handler_t* handler);
 void gba_ppu_remove_handler(gba_t* gba,gba_ppu_handler_t* handler);
 
-void gba_ppu_schedule_next_event(gba_ppu_t* ppu);
 
-void gba_ppu_update(gba_ppu_t* ppu);
+void gba_ppu_hblank(gba_ppu_t* ppu);
+void gba_ppu_end_scanline(gba_ppu_t* ppu);
 
 
 void gba_ppu_write_register_raw(gba_ppu_t* ppu,uint8_t value,uint32_t address);

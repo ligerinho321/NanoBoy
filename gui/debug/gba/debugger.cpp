@@ -382,7 +382,6 @@ void gba_debugger_t::render_timing(){
 
     ImGui::Text("GBA Cycle: %" PRIu64,gba->cycle);
     ImGui::Text("PPU Scanline: %d",gba->ppu.scanline);
-    ImGui::Text("PPU Cycle: %d",gba->ppu.cycle);
 }
 
 void gba_debugger_t::render_disassembly(){

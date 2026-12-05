@@ -140,7 +140,6 @@ target_sources(
     
     gui/boot_settings/boot_settings.cpp
     
-    gui/console/console.cpp
     gui/console/gb.cpp
     gui/console/gba.cpp
     

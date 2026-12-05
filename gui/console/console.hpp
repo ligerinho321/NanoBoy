@@ -21,8 +21,7 @@ public:
         }
     }
 
-    void create_screen_texture();
-
+    virtual void create_screen_texture() = 0;
     virtual void update_screen_texture() = 0;
 
     virtual bool take_screenshot(const char* path) = 0;

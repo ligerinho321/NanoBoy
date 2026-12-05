@@ -1,5 +1,63 @@
 #include "utils.h"
 
+void gba_frame_timer_init(gba_frame_timer_t* frame_timer){
+#ifdef _WIN32
+    if(!QueryPerformanceFrequency(&frame_timer->freq)){
+        gba_printf_error("QueryPerformanceFrequency");
+    }
+#else
+    gba_unused(frame_timer);
+#endif
+}
+
+void gba_frame_timer_clock(gba_frame_timer_t* frame_timer){
+    
+    ++frame_timer->frame_count;
+
+#ifdef _WIN32
+    LARGE_INTEGER current = {0};
+
+    if(!QueryPerformanceCounter(&current)){
+        gba_printf_error("QueryPerformanceCounter failed");
+    }
+
+    float elapsed = (float)(current.QuadPart - frame_timer->last.QuadPart) / (float)frame_timer->freq.QuadPart;
+#else
+    struct timespec current = {0};
+        
+    if(clock_gettime(CLOCK_MONOTONIC,&current) < 0){
+        gba_printf_errno(clock_gettime);
+    }
+
+    float elapsed = (current.tv_sec - frame_timer->last.tv_sec) + ((current.tv_nsec - frame_timer->last.tv_nsec) / 1e+9);
+#endif
+
+    if(elapsed > 1.0f){
+        frame_timer->last = current;
+        frame_timer->fps = frame_timer->frame_count / elapsed;
+        frame_timer->frame_count = 0;
+    }
+}
+
+void gba_frame_timer_start(gba_frame_timer_t* frame_timer){
+    frame_timer->frame_count = 0;
+    frame_timer->cycles = 0;
+#ifdef _WIN32
+    if(!QueryPerformanceCounter(&frame_timer->last)){
+        gba_printf_error("QueryPerformanceCounter failed");
+    }
+#else
+    if(clock_gettime(CLOCK_MONOTONIC,&frame_timer->last) < 0){
+        gba_printf_errno(clock_gettime);
+    }
+#endif
+}
+
+void gba_frame_timer_stop(gba_frame_timer_t* frame_timer){
+    frame_timer->fps = 0.0f;
+}
+
+
 bool gba_save_file(const char* filename,void* data,size_t len){
     FILE* file = fopen(filename,"wb");
     if(!file){
