@@ -72,7 +72,7 @@ private:
     void event();
 
 public:
-    console_t* console;
+    console_t* console = nullptr;
     
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
