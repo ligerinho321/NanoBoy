@@ -4,6 +4,7 @@
 static const uint8_t gba_event_priority[gba_event_id_count] = {
     3, // PPU HBLANK
     3, // PPU END SCANLINE
+    3, // PPU SCANLINE MATCH
 
     0, // APU FRAME SEQUENCER
     0, // APU SAMPLE
@@ -49,6 +50,9 @@ void gba_schedule_run(gba_t* gba,int cycles){
                 break;
             case gba_event_ppu_end_scanline:
                 gba_ppu_end_scanline(&gba->ppu);
+                break;
+            case gba_event_ppu_scanline_match:
+                gba_ppu_scanline_match(&gba->ppu);
                 break;
             case gba_event_apu_frame_sequencer:
                 gba_apu_frame_sequencer_clock(&gba->apu);

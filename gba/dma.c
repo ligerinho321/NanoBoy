@@ -16,8 +16,13 @@ void gba_dma_trigger_channel(gba_dma_t* dma,uint8_t index,uint8_t trigger){
 
         uint8_t delay = 2;
 
-        if(trigger == gba_dma_special_trigger && (index == 1 || index == 2)){
-            delay = 3;
+        if(trigger == gba_dma_special_trigger){
+            if((index == 1 || index == 2)){
+                delay = 3;
+            }
+            else if(index == 3){
+                delay = 5;
+            }
         }
 
         gba_schedule_add(dma->gba,gba_event_dma0_pending + index,dma->gba->cycle + delay);

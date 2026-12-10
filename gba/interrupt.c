@@ -48,13 +48,14 @@ void gba_interrupt_update_flag(gba_interrupt_t* interrupt){
     while(fifo->count > 0){
         gba_irq_fifo_entry_t* entry = fifo->data + fifo->front;
 
-        if(entry->cycle <= interrupt->gba->cycle){
+        if(interrupt->gba->cycle >= entry->cycle){
             interrupt->pending_flag.v |= entry->flag;
             fifo->front = (fifo->front + 1) & 15;
             --fifo->count;
             update = true;
         }
         else{
+            gba_schedule_add(interrupt->gba,gba_event_interrupt_update_flag,entry->cycle);
             break;
         }
     }

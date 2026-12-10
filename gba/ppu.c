@@ -177,18 +177,16 @@ static void gba_ppu_render_bg_text(gba_ppu_t* ppu,uint8_t index){
     
     int x = 0;
 
+    map_base_address += (((ty >> 5) << wide) << 11) + ((ty & 31) << 6);
+
     // 8bpp
     if(control->color_depth){
 
-        uint16_t* palette = (uint16_t*)ppu->cram;
-
         while(x < gba_screen_width){
-            
-            uint8_t sb = (tx >> 5) + ((ty >> 5) << wide); // 0-3
-            
-            uint32_t entry_address = map_base_address + (sb << 11) + ((ty & 31) << 6) + ((tx & 31) << 1);
 
-            uint16_t entry = *(uint16_t*)(ppu->vram + entry_address);
+            uint32_t entry_address = map_base_address + ((tx >> 5) << 11) + ((tx & 31) << 1);
+
+            uint16_t entry = (ppu->vram[entry_address | 0x01] << 0x08) | (ppu->vram[entry_address | 0x00] << 0x00);
 
             uint16_t tile_index = entry & 0x3FF;
             bool horizontal_flip = (entry & 0x400) != 0;
@@ -204,7 +202,15 @@ static void gba_ppu_render_bg_text(gba_ppu_t* ppu,uint8_t index){
 
                 uint8_t color_index = tile[x_offset];
 
-                *dst++ = color_index ? palette[color_index] : 0x8000;
+                if(color_index > 0){
+                    
+                    uint32_t address = color_index << 0x01;
+
+                    *dst++ = (ppu->cram[address | 0x01] << 0x08) | (ppu->cram[address | 0x00] << 0x00);
+                }
+                else{
+                    *dst++ = 0x8000;
+                }
             }
 
             tx = (tx + 1) & (map_columns - 1);
@@ -214,12 +220,10 @@ static void gba_ppu_render_bg_text(gba_ppu_t* ppu,uint8_t index){
     // 4bpp
     else{
         while(x < gba_screen_width){
-            
-            uint8_t sb = (tx >> 5) + ((ty >> 5) << wide); // 0-3
-            
-            uint32_t entry_address = map_base_address + (sb << 11) + ((ty & 31) << 6) + ((tx & 31) << 1);
+                        
+            uint32_t entry_address = map_base_address + ((tx >> 5) << 11) + ((tx & 31) << 1);
 
-            uint16_t entry = *(uint16_t*)(ppu->vram + entry_address);
+            uint16_t entry = (ppu->vram[entry_address | 0x01] << 0x08) | (ppu->vram[entry_address | 0x00] << 0x00);
 
             uint16_t tile_index = entry & 0x3FF;
             bool horizontal_flip = (entry & 0x400) != 0;
@@ -229,9 +233,7 @@ static void gba_ppu_render_bg_text(gba_ppu_t* ppu,uint8_t index){
 
             uint8_t* tile = ppu->vram + tile_base_address + (tile_index << 5) + (y_offset << 2);
 
-            uint8_t palette_index = (entry >> 12) & 15;
-
-            uint16_t* palette = (uint16_t*)ppu->cram + (palette_index << 4);
+            uint8_t palette_address = ((entry >> 12) & 15) << 4;
 
             for(; start_x < 8 && x < gba_screen_width; ++start_x, ++x){
 
@@ -240,7 +242,15 @@ static void gba_ppu_render_bg_text(gba_ppu_t* ppu,uint8_t index){
                 uint8_t color_index = tile[x_offset >> 1];
                 color_index = (color_index >> ((x_offset & 1) ? 4 : 0)) & 15;
 
-                *dst++ = color_index ? palette[color_index] : 0x8000;
+                if(color_index > 0){
+                    
+                    uint32_t address = (palette_address | color_index) << 0x01;
+
+                    *dst++ = (ppu->cram[address | 0x01] << 0x08) | (ppu->cram[address | 0x00] << 0x00);
+                }
+                else{
+                    *dst++ = 0x8000;
+                }
             }
 
             tx = (tx + 1) & (map_columns - 1);
@@ -293,7 +303,10 @@ static void gba_ppu_render_bg_affine(gba_ppu_t* ppu,uint8_t index){
             uint8_t color_index = base_tile[(tile_index << 6) | (y_start << 3) | x_start];
 
             if(color_index > 0){
-                result = *((uint16_t*)ppu->cram + color_index);
+                
+                uint32_t address = color_index << 0x01;
+
+                result = (ppu->cram[address | 0x01] << 0x08) | (ppu->cram[address | 0x00] << 0x00);
             }
         }
 
@@ -322,7 +335,10 @@ static void gba_ppu_render_bg_bitmap3(gba_ppu_t* ppu){
         int32_t py = src_y >> 8;
 
         if((uint32_t)px < 240 && (uint32_t)py < 160){
-            *dst++ = *((uint16_t*)fb + (py * 240 + px));
+            
+            uint32_t address = (py * 240 + px) << 0x01;
+
+            *dst++ = (fb[address | 0x01] << 0x08) | (fb[address | 0x00] << 0x00);
         }
         else{
             *dst++ = 0x8000;
@@ -354,10 +370,13 @@ static void gba_ppu_render_bg_bitmap4(gba_ppu_t* ppu){
 
         if((uint32_t)px < 240 && (uint32_t)py < 160){
             
-            uint8_t index = fb[py * 240 + px];
+            uint8_t color_index = fb[py * 240 + px];
 
-            if(index > 0){
-                result = *((uint16_t*)ppu->cram + index);
+            if(color_index > 0){
+                
+                uint32_t address = color_index << 0x01;
+
+                result = (ppu->cram[address | 0x01] << 0x08) | (ppu->cram[address | 0x00] << 0x00);
             }
         }
 
@@ -386,7 +405,10 @@ static void gba_ppu_render_bg_bitmap5(gba_ppu_t* ppu){
         int32_t py = src_y >> 8;
 
         if((uint32_t)px < 160 && (uint32_t)py < 128){
-            *dst++ = *((uint16_t*)fb + (py * 160 + px));
+            
+            uint32_t address = (py * 160 + px) << 0x01;
+
+            *dst++ = (fb[address | 0x01] << 0x08) | (fb[address | 0x00] << 0x00);
         }
         else{
             *dst++ = 0x8000;
@@ -463,7 +485,7 @@ static inline uint8_t gba_ppu_obj_color_index(gba_ppu_t* ppu,uint16_t base,int32
     return color_index;
 }
 
-static inline void gba_ppu_obj_put_pixel(gba_ppu_t* ppu,int x,uint16_t* palette,uint8_t color_index,uint8_t mode,uint8_t priority,bool mosaic){
+static inline void gba_ppu_obj_put_pixel(gba_ppu_t* ppu,int x,uint8_t palette_index,uint8_t color_index,uint8_t mode,uint8_t priority,bool mosaic){
 
     if(mode == gba_ppu_object_window_mode && color_index > 0){
         ppu->obj_window[x] = 1;
@@ -474,12 +496,17 @@ static inline void gba_ppu_obj_put_pixel(gba_ppu_t* ppu,int x,uint16_t* palette,
         if(!pixel->opaque || pixel->priority > priority){
 
             if(color_index > 0){
-                pixel->color = palette[color_index];
+                uint32_t address = 0x200 | (palette_index << 0x05) | (color_index << 0x01);
+
+                pixel->color = (ppu->cram[address | 0x01] << 0x08) | (ppu->cram[address | 0x00] << 0x00);
+
                 pixel->opaque = true;
+
                 pixel->semi_transparent = mode == gba_ppu_object_semi_transparent_mode;
             }
 
             pixel->priority = priority;
+
             pixel->mosaic = mosaic;
         }
     }
@@ -504,16 +531,15 @@ static void gba_ppu_render_sprites(gba_ppu_t* ppu){
     gba_ppu_obj_at1_t at1 = {0};
     gba_ppu_obj_at2_t at2 = {0};
 
-    uint16_t* cram = (uint16_t*)(ppu->cram + 0x200);
-
     uint8_t mh = ppu->obj_mosaic_size.height + 1;
 
-    for(int i = 0; i < 128; ++i){
-        uint16_t* oam = (uint16_t*)(ppu->oam + (i << 0x03));
+    uint8_t* oam = ppu->oam;
 
-        at0.v = oam[0];
-        at1.v = oam[1];
-        at2.v = oam[2];
+    for(int i = 0; i < 128; ++i, oam += 8){
+
+        at0.v = (oam[0x01] << 0x08) | (oam[0x00] << 0x00);
+        at1.v = (oam[0x03] << 0x08) | (oam[0x02] << 0x00);
+        at2.v = (oam[0x05] << 0x08) | (oam[0x04] << 0x00);
 
         if(!at0.affine_enabled && at0.double_size) continue;
 
@@ -550,16 +576,17 @@ static void gba_ppu_render_sprites(gba_ppu_t* ppu){
         uint8_t steps = at0.color_depth ? 2 : 1;
 
         uint8_t tcols = (size.width >> 3) * steps;
-        
-        uint16_t* palette = cram + (at0.color_depth ? 0 : at2.palette_index << 4);
-        
-        if(at0.affine_enabled){
-            uint16_t* group = (uint16_t*)(ppu->oam + (at1.affine_group << 0x05));
 
-            int16_t pa = group[3];
-            int16_t pb = group[7];
-            int16_t pc = group[11];
-            int16_t pd = group[15];
+        uint8_t palette_index = at0.color_depth ? 0 : at2.palette_index;
+
+        if(at0.affine_enabled){
+            
+            uint8_t* group = ppu->oam + (at1.affine_group << 0x05);
+
+            int16_t pa = (group[0x07] << 0x08) | (group[0x06] << 0x00);
+            int16_t pb = (group[0x0F] << 0x08) | (group[0x0E] << 0x00);
+            int16_t pc = (group[0x17] << 0x08) | (group[0x16] << 0x00);
+            int16_t pd = (group[0x1F] << 0x08) | (group[0x1E] << 0x00);
 
             int32_t dx = x_start - (bw >> 1);
             int32_t dy = y_start - (bh >> 1);
@@ -575,7 +602,7 @@ static void gba_ppu_render_sprites(gba_ppu_t* ppu){
 
                 uint8_t color_index = gba_ppu_obj_color_index(ppu,at2.tile_index,u,v,tcols,at0.color_depth);
 
-                gba_ppu_obj_put_pixel(ppu,x,palette,color_index,at0.mode,at2.priority,at0.mosaic);
+                gba_ppu_obj_put_pixel(ppu,x,palette_index,color_index,at0.mode,at2.priority,at0.mosaic);
             }
         }
         else{
@@ -590,7 +617,7 @@ static void gba_ppu_render_sprites(gba_ppu_t* ppu){
 
                 uint8_t color_index = gba_ppu_obj_color_index(ppu,at2.tile_index,u,v,tcols,at0.color_depth);
 
-                gba_ppu_obj_put_pixel(ppu,x,palette,color_index,at0.mode,at2.priority,at0.mosaic);
+                gba_ppu_obj_put_pixel(ppu,x,palette_index,color_index,at0.mode,at2.priority,at0.mosaic);
             }
         }
     }
@@ -732,7 +759,7 @@ static void gba_ppu_merge_bitmap(gba_ppu_t* ppu){
 static void gba_ppu_merge_scanline(gba_ppu_t* ppu){
 
     uint16_t* pixel = ppu->screen + ppu->scanline * gba_screen_width;
-    uint16_t backdrop = *(uint16_t*)ppu->cram;
+    uint16_t backdrop = (ppu->cram[0x01] << 0x08) | (ppu->cram[0x00] << 0x00);
 
     gba_ppu_ev_t ev = {
         .a = (ppu->ev.a > 16) ? 16 : ppu->ev.a,
@@ -934,7 +961,7 @@ void gba_ppu_hblank(gba_ppu_t* ppu){
     ppu->lcd_status.hblank_flag = true;
 
     if(ppu->lcd_status.hblank_irq_enabled){
-        gba_interrupt_request(ppu->gba,gba_interrupt_lcd_hblank_flag,0);
+        gba_interrupt_request(ppu->gba,gba_interrupt_lcd_hblank_flag,1);
     }
 
     if(ppu->scanline < gba_vblank_start_scanline){
@@ -945,6 +972,7 @@ void gba_ppu_hblank(gba_ppu_t* ppu){
     }
 
     gba_schedule_remove(ppu->gba,gba_event_ppu_hblank);
+
     gba_schedule_add(ppu->gba,gba_event_ppu_end_scanline,ppu->gba->cycle + 225);
 }
 
@@ -968,7 +996,7 @@ void gba_ppu_end_scanline(gba_ppu_t* ppu){
         gba_ppu_reload_affine(ppu);
 
         if(ppu->lcd_status.vblank_irq_enabled){
-            gba_interrupt_request(ppu->gba,gba_interrupt_lcd_vblank_flag,0);
+            gba_interrupt_request(ppu->gba,gba_interrupt_lcd_vblank_flag,1);
         }
 
         ++ppu->frame_count;
@@ -998,20 +1026,28 @@ void gba_ppu_end_scanline(gba_ppu_t* ppu){
         ppu->scanline = 0;
     }
 
+    gba_schedule_remove(ppu->gba,gba_event_ppu_end_scanline);
+
+    gba_schedule_add(ppu->gba,gba_event_ppu_scanline_match,ppu->gba->cycle + 1);
+}
+
+void gba_ppu_scanline_match(gba_ppu_t* ppu){
+
     if(ppu->scanline == ppu->lcd_status.lyc){
 
         ppu->lcd_status.lyc_flag = true;
 
         if(ppu->lcd_status.lyc_irq_enabled){
-            gba_interrupt_request(ppu->gba,gba_interrupt_lcd_lyc_flag,0);
+            gba_interrupt_request(ppu->gba,gba_interrupt_lcd_lyc_flag,1);
         }
     }
     else{
         ppu->lcd_status.lyc_flag = false;
     }
 
-    gba_schedule_remove(ppu->gba,gba_event_ppu_end_scanline);
-    gba_schedule_add(ppu->gba,gba_event_ppu_hblank,ppu->gba->cycle + 1007);
+    gba_schedule_remove(ppu->gba,gba_event_ppu_scanline_match);
+
+    gba_schedule_add(ppu->gba,gba_event_ppu_hblank,ppu->gba->cycle + 1006);
 }
 
 

@@ -6,6 +6,7 @@ typedef enum _gba_event_id_t {
 
     gba_event_ppu_hblank,
     gba_event_ppu_end_scanline,
+    gba_event_ppu_scanline_match,
     
     gba_event_apu_frame_sequencer,
     gba_event_apu_sample,

@@ -28,8 +28,6 @@ void gba_keypad_set_callback(gba_t* gba,gba_keypad_callback_t callback,void* dat
 void gba_keypad_remove_callback(gba_t* gba){
     gba->keypad.callback = NULL;
     gba->keypad.callback_data = NULL;
-
-    memset(gba->keypad.status,0x00,sizeof(gba->keypad.status));
 }
 
 
@@ -37,6 +35,8 @@ void gba_keypad_update_status(gba_keypad_t* keypad){
 
     if(!keypad->callback) return;
 
+    memset(keypad->status,0x00,sizeof(keypad->status));
+    
     keypad->callback(keypad->callback_data,keypad->status);
 
     gba_keypad_update_irq_line(keypad);

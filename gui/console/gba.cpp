@@ -27,9 +27,28 @@ void gba_console_t::keypad_callback(void* data,uint8_t* status){
 
     input_settings_t& input_settings = nanoboy->input_settings;
 
-    for(int i = 0; i < gba_button_count; ++i){
-        status[i] = input_settings.pressed(i);
+    status[gba_button_a] = input_settings.pressed(gba_button_a);
+    status[gba_button_b] = input_settings.pressed(gba_button_b);
+
+    status[gba_button_select] = input_settings.pressed(gba_button_select);
+    status[gba_button_start] = input_settings.pressed(gba_button_start);
+
+    if(input_settings.pressed(gba_button_right)){
+        status[gba_button_right] = true;
     }
+    else if(input_settings.pressed(gba_button_left)){
+        status[gba_button_left] = true;
+    }
+
+    if(input_settings.pressed(gba_button_up)){
+        status[gba_button_up] = true;
+    }
+    else if(input_settings.pressed(gba_button_down)){
+        status[gba_button_down] = true;
+    }
+
+    status[gba_button_r] = input_settings.pressed(gba_button_r);
+    status[gba_button_l] = input_settings.pressed(gba_button_l);
 }
 
 

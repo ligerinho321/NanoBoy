@@ -193,7 +193,7 @@ void gba_ppu_remove_handler(gba_t* gba,gba_ppu_handler_t* handler);
 
 void gba_ppu_hblank(gba_ppu_t* ppu);
 void gba_ppu_end_scanline(gba_ppu_t* ppu);
-
+void gba_ppu_scanline_match(gba_ppu_t* ppu);
 
 void gba_ppu_write_register_raw(gba_ppu_t* ppu,uint8_t value,uint32_t address);
 uint8_t gba_ppu_read_register_raw(gba_ppu_t* ppu,uint32_t address);
