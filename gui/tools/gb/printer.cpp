@@ -26,7 +26,7 @@ void gb_printer_window_t::gb_printer_callback(void* userdata,const uint8_t* data
 
     if(size + len > printer->buffer.capacity()){
 
-        size_t new_cap = printer->buffer.capacity() + gb_max(gb_printer_window_t::buffer_expand_size,len);
+        size_t new_cap = printer->buffer.capacity() + emu_max(gb_printer_window_t::buffer_expand_size,len);
 
         printer->buffer.reserve(new_cap);    
     }
@@ -42,7 +42,7 @@ void gb_printer_window_t::gb_printer_callback(void* userdata,const uint8_t* data
 
     if(printer->texture_height > printer->texture_max_height){
         
-        printer->texture_max_height += gb_max(gb_printer_window_t::texture_expand_height,printer->texture_height);
+        printer->texture_max_height += emu_max(gb_printer_window_t::texture_expand_height,printer->texture_height);
 
         if(printer->texture != nullptr){
             SDL_DestroyTexture(printer->texture);

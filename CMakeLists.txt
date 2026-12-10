@@ -62,8 +62,6 @@ target_sources(
     gb/mappers/mbc7.c
     gb/mappers/mmm01.c
     gb/mappers/huc1.c
-
-    gb/third_party/blip_buf.c
     
     gb/apu.c
     gb/boot.c
@@ -82,7 +80,6 @@ target_sources(
     gb/savestate.c
     gb/serial.c
     gb/timer.c
-    gb/utils.c
 )
 
 target_sources(
@@ -112,13 +109,16 @@ target_sources(
     gba/serial.c
     gba/thumb.c
     gba/timer.c
-    gba/utils.c
 )
 
 target_sources(
     NanoBoy
     PRIVATE
 
+    common/common.c
+    
+    third_party/blip_buf/blip_buf.c
+    
     third_party/cJSON/cJSON.c
 
     third_party/stb_image_write/stb_image_write.c
@@ -158,6 +158,7 @@ target_sources(
     gui/debug/gba/palette_panel.cpp
     gui/debug/gba/palette_viewer.cpp
     gui/debug/gba/tilemap_viewer.cpp
+    gui/debug/gba/wave_form.cpp
 
     gui/debug/memory_viewer_base.cpp
     

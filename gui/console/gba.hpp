@@ -6,6 +6,7 @@
 #include <gui/debug/gba/memory_viewer.hpp>
 #include <gui/debug/gba/tilemap_viewer.hpp>
 #include <gui/debug/gba/palette_viewer.hpp>
+#include <gui/debug/gba/wave_form.hpp>
 
 class gba_console_t : public console_t {
 private:
@@ -15,6 +16,7 @@ private:
     gba_memory_viewer_t memory_viewer;
     gba_tilemap_viewer_t tilemap_viewer;
     gba_palette_viewer_t palette_viewer;
+    gba_wave_form_t wave_form;
     
     static void keypad_callback(void* data,uint8_t* status);
     
@@ -61,14 +63,12 @@ public:
     bool end_rewind() override;
     
     void enable_interframe_blending(bool enabled) override {
-        gba_unused(enabled);
+        emu_unused(enabled);
     }
 
 
     size_t read_samples(uint8_t* data,int len) override {
-        gba_unused(data);
-        gba_unused(len);
-        return 0;
+        return ring_buffer_read(&gba->apu.ring_buffer,data,len);
     }
     
 
@@ -105,7 +105,7 @@ public:
     }
 
     void open_wave_form() override {
-
+        wave_form.set_open(true);
     }
 
     

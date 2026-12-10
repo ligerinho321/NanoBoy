@@ -101,7 +101,7 @@ uint16_t gb_oam_dma_get_current_read_address(gb_dma_t* dma){
 
 
 void gb_oam_dma_write_register(void* data,uint8_t value,uint16_t address){
-    gb_unused(address);
+    emu_unused(address);
     
     gb_dma_t* dma = (gb_dma_t*)data;
 
@@ -121,7 +121,7 @@ uint8_t gb_oam_dma_peek_register(gb_t* gb){
 }
 
 uint8_t gb_oam_dma_read_register(void* data,uint16_t address){
-    gb_unused(address);
+    emu_unused(address);
     
     gb_dma_t* dma = (gb_dma_t*)data;
 

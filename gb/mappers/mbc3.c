@@ -8,7 +8,7 @@ bool gb_mbc3_init(gb_cartridge_t* cartridge,uint8_t flags){
     gb_mbc3_t* mbc3 = (gb_mbc3_t*)malloc(sizeof(gb_mbc3_t));
 
     if(!mbc3){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         return false;
     }
 
@@ -103,7 +103,7 @@ void gb_mbc3_write_register_0(void* data,uint8_t value,uint16_t address){
     }
     //0x2000-0x3FFF
     else{
-        mbc3->rom_bank = gb_max(0x01,value);
+        mbc3->rom_bank = emu_max(0x01,value);
         
         gb_cartridge_set_rom1_bank(cartridge,mbc3->rom_bank);
     }
@@ -139,7 +139,7 @@ void gb_mbc3_write_register_1(void* data,uint8_t value,uint16_t address){
 
 
 void gb_mbc3_rtc_write_register(void* data,uint8_t value,uint16_t address){
-    gb_unused(address);
+    emu_unused(address);
     
     gb_cartridge_t* cartridge = (gb_cartridge_t*)data;
     gb_mbc3_t* mbc3 = (gb_mbc3_t*)cartridge->mapper.data;
@@ -172,7 +172,7 @@ void gb_mbc3_rtc_write_register(void* data,uint8_t value,uint16_t address){
 }
 
 uint8_t gb_mbc3_rtc_read_register(void* data,uint16_t address){
-    gb_unused(address);
+    emu_unused(address);
 
     gb_cartridge_t* cartridge = (gb_cartridge_t*)data;
     gb_mbc3_t* mbc3 = (gb_mbc3_t*)cartridge->mapper.data;
@@ -263,7 +263,7 @@ void gb_mbc3_rtc_save(gb_cartridge_t* cartridge,const char* path){
 
     memcpy(data + sizeof(rtc->reg),&current_time,sizeof(uint64_t));
 
-    gb_save_file(path,data,sizeof(data));
+    save_file(path,data,sizeof(data));
 }
 
 void gb_mbc3_rtc_load(gb_cartridge_t* cartridge,const char* path){
@@ -273,7 +273,7 @@ void gb_mbc3_rtc_load(gb_cartridge_t* cartridge,const char* path){
     uint8_t* data = NULL;
     size_t len = 0;
 
-    if(!gb_load_file(path,(void**)&data,&len)) return;
+    if(!load_file(path,(void**)&data,&len)) return;
 
     if(len == (sizeof(rtc->reg) + sizeof(uint64_t))){
 

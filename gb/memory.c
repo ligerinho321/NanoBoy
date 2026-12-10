@@ -39,14 +39,14 @@ void gb_memory_init(gb_memory_t* memory,gb_t* gb){
 
 
 void gb_memory_write_empty(void* data,uint8_t value,uint16_t address){
-    gb_unused(data);
-    gb_unused(value);
-    gb_unused(address);
+    emu_unused(data);
+    emu_unused(value);
+    emu_unused(address);
 }
 
 uint8_t gb_memory_read_empty(void* data,uint16_t address){
-    gb_unused(data);
-    gb_unused(address);
+    emu_unused(data);
+    emu_unused(address);
     return 0xFF;
 }
 
@@ -63,12 +63,12 @@ static inline void gb_memory_apply_cheat(gb_memory_t* memory,uint8_t* value,uint
 
 void gb_memory_add_cheat_code(gb_t* gb,gb_cheat_code_t* code){
     gb_memory_t* memory = &gb->memory;
-    gb_list_add_element(memory->codes[code->address],code,gb_cheat_code_t);
+    emu_list_add_element(memory->codes[code->address],code,gb_cheat_code_t);
 }
 
 void gb_memory_remove_cheat_code(gb_t* gb,gb_cheat_code_t* code){
     gb_memory_t* memory = &gb->memory;
-    gb_list_remove_element(memory->codes[code->address],code,gb_cheat_code_t);
+    emu_list_remove_element(memory->codes[code->address],code,gb_cheat_code_t);
 }
 
 
@@ -207,7 +207,7 @@ void gb_memory_map_hram(gb_memory_t* memory){
 }
 
 size_t gb_memory_hram_absolute_address(gb_memory_t* memory,uint16_t relative_address){
-    gb_unused(memory);
+    emu_unused(memory);
     return relative_address & 0x7F;
 }
 
@@ -217,7 +217,7 @@ size_t gb_memory_hram_absolute_address(gb_memory_t* memory,uint16_t relative_add
 
 
 void gb_memory_write_wbk_register(void* data,uint8_t value,uint16_t address){
-    gb_unused(address);
+    emu_unused(address);
 
     gb_memory_t* memory = (gb_memory_t*)data;
 
@@ -236,7 +236,7 @@ uint8_t gb_memory_peek_wbk_register(gb_t* gb){
 }
 
 uint8_t gb_memory_read_wbk_register(void* data,uint16_t address){
-    gb_unused(address);
+    emu_unused(address);
     gb_memory_t* memory = (gb_memory_t*)data;
     return gb_memory_read_wbk_register_internal(memory);
 }

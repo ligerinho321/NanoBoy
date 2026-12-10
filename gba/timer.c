@@ -37,8 +37,10 @@ void gba_timer_overflow(gba_timer_t* timer,int index){
     counter->value.v = counter->reload_value;
 
     if(counter->control.irq_enabled){
-        gba_interrupt_request(timer->gba,gba_interrupt_timer0_flag << index);
+        gba_interrupt_request(timer->gba,gba_interrupt_timer0_flag << index,0);
     }
+
+    gba_pcm_clock(&timer->gba->apu,index);
 
     if(index < 3){
         gba_timer_counter_t* next = timer->counter + index + 1;

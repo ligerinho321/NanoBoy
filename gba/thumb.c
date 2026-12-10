@@ -365,7 +365,7 @@ void gba_cpu_thumb_alu_operations(gba_cpu_t* cpu,uint16_t opcode){
             while(output.cycles--) gba_cpu_idle_cycle(cpu);
 
             gba_cpu_set_flag(gba_cpu_zero_flag,!output.result);
-            gba_cpu_set_flag(gba_cpu_negative_flag,gba_bit(output.result,31));
+            gba_cpu_set_flag(gba_cpu_negative_flag,emu_bit(output.result,31));
             gba_cpu_set_flag(gba_cpu_carry_flag,output.carry);
 
             cpu->r[rd] = output.result;
@@ -785,7 +785,7 @@ void gba_cpu_thumb_conditional_branch(gba_cpu_t* cpu,uint16_t opcode){
 }
 
 void gba_cpu_thumb_swi(gba_cpu_t* cpu,uint16_t opcode){
-    gba_unused(opcode);
+    emu_unused(opcode);
 
     cpu->spsr[gba_cpu_supervisor_bank] = cpu->cpsr | 0x10;
 
@@ -841,7 +841,7 @@ void gba_cpu_thumb_long_branch_with_link(gba_cpu_t* cpu,uint16_t opcode){
 
 
 void gba_cpu_thumb_undefined(gba_cpu_t* cpu,uint16_t opcode){
-    gba_unused(opcode);
+    emu_unused(opcode);
 
     gba_cpu_idle_cycle(cpu);
 

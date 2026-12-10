@@ -2,17 +2,25 @@
 #include "gba.h"
 
 static const uint8_t gba_event_priority[gba_event_id_count] = {
-    3,
-    3,
-    0,0,0,0,
-    3,
-    3,3,3,3,
-    4,4,4,4,
-    5,5,5,5,
-    6,6,6,6,
-    2,
-    1,
-    0,
+    3, // PPU HBLANK
+    3, // PPU END SCANLINE
+
+    0, // APU FRAME SEQUENCER
+    0, // APU SAMPLE
+
+    0,0,0,0, // DMA0-3 PENDING
+
+    3, // SERIAL TRANSFER
+
+    3,3,3,3, // TIMER0-3 OVERFLOW
+    4,4,4,4, // TIMER0-3 LOAD VALUE
+    5,5,5,5, // TIMER0-3 WRITE RELOAD
+    6,6,6,6, // TIMER0-3 WRITE CONTROL
+
+    3, // INTERRUPT UPDATE FLAG
+    2, // INTERRUPT UPDATE REGISTER
+    1, // INTERRUPT UPDATE PENDING IRQ
+    0, // INTERRUPT UPDATE IRQ LINE
 };
 
 
@@ -42,7 +50,12 @@ void gba_schedule_run(gba_t* gba,int cycles){
             case gba_event_ppu_end_scanline:
                 gba_ppu_end_scanline(&gba->ppu);
                 break;
-            
+            case gba_event_apu_frame_sequencer:
+                gba_apu_frame_sequencer_clock(&gba->apu);
+                break;
+            case gba_event_apu_sample:
+                gba_apu_sample(&gba->apu);
+                break;
             case gba_event_dma0_pending:
             case gba_event_dma1_pending:
             case gba_event_dma2_pending:
@@ -53,11 +66,9 @@ void gba_schedule_run(gba_t* gba,int cycles){
                 gba_schedule_remove(gba,event->id);
                 break;
             }
-
             case gba_event_serial_transfer:
                 gba_serial_transfer(&gba->serial);
                 break;
-
             case gba_event_timer0_overflow:
             case gba_event_timer1_overflow:
             case gba_event_timer2_overflow:
@@ -68,7 +79,6 @@ void gba_schedule_run(gba_t* gba,int cycles){
                 gba_timer_schdule_next_overflow(&gba->timer,index);
                 break;
             }
-
             case gba_event_timer0_load_value:
             case gba_event_timer1_load_value:
             case gba_event_timer2_load_value:
@@ -77,7 +87,6 @@ void gba_schedule_run(gba_t* gba,int cycles){
                 gba_timer_load_pending_value(&gba->timer,index);
                 break;
             }
-
             case gba_event_timer0_write_reload:
             case gba_event_timer1_write_reload:
             case gba_event_timer2_write_reload:
@@ -87,7 +96,6 @@ void gba_schedule_run(gba_t* gba,int cycles){
                 gba_timer_write_pending_reload_value(&gba->timer,index);
                 break;
             }
-
             case gba_event_timer0_write_control:
             case gba_event_timer1_write_control:
             case gba_event_timer2_write_control:
@@ -97,7 +105,9 @@ void gba_schedule_run(gba_t* gba,int cycles){
                 gba_timer_write_pending_control(&gba->timer,index);
                 break;
             }
-
+            case gba_event_interrupt_update_flag:
+                gba_interrupt_update_flag(&gba->interrupt);
+                break;
             case gba_event_interrupt_update_register:
                 gba_interrupt_update_register(&gba->interrupt);
                 break;
@@ -107,7 +117,6 @@ void gba_schedule_run(gba_t* gba,int cycles){
             case gba_event_interrupt_update_irq_line:
                 gba_interrupt_update_irq_line(&gba->interrupt);
                 break;
-            
             default:
                 gba_schedule_remove(gba,event->id);
                 break;

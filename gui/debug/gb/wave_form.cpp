@@ -42,7 +42,7 @@ void gb_wave_form_t::recording_callback(void* userdata){
     size_t len = apu->mixer_frame.samples_count * gb_audio_bytes_per_sample;
 
     if(size + len > capacity){
-        wave_form->output.reserve(capacity + gb_max(len,capacity));
+        wave_form->output.reserve(capacity + emu_max(len,capacity));
     }
 
     wave_form->output.resize(size + len,0);
@@ -62,7 +62,7 @@ void gb_wave_form_t::file_save_callback(void* userdata,std::filesystem::path pat
 
     FILE* file = fopen(path.u8string().c_str(),"wb");
     if(!file){
-        gb_printf_errno(fopen);
+        emu_printf_errno(fopen);
         return;
     }
 
@@ -243,7 +243,7 @@ void gb_wave_form_t::render(){
         );
 
         float row_height = table_size.y / 4.0f;
-        ImVec2 graph_size = ImVec2(-FLT_MIN,row_height - style.CellPadding.y * 2.0f);
+        ImVec2 graph_size(-FLT_MIN,row_height - style.CellPadding.y * 2.0f);
 
         ImGui::BeginDisabled(!recording);
 

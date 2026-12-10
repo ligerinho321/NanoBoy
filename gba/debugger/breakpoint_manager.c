@@ -160,11 +160,11 @@ void gba_breakpoint_manager_enable(gba_t* gba,bool enabled){
 
 
 void gba_breakpoint_manager_add(gba_t* gba,gba_breakpoint_t* breakpoint){
-    gba_list_add_element(gba->breakpoint_manager.breakpoints,breakpoint,gba_breakpoint_t);
+    emu_list_add_element(gba->breakpoint_manager.breakpoints,breakpoint,gba_breakpoint_t);
 }
 
 void gba_breakpoint_manager_remove(gba_t* gba,gba_breakpoint_t* breakpoint){
-    gba_list_remove_element(gba->breakpoint_manager.breakpoints,breakpoint,gba_breakpoint_t);
+    emu_list_remove_element(gba->breakpoint_manager.breakpoints,breakpoint,gba_breakpoint_t);
 }
 
 void gba_breakpoint_manager_clear(gba_t* gba){

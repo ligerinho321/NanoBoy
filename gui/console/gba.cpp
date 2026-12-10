@@ -9,6 +9,7 @@ gba_console_t::gba_console_t(nanoboy_t* _nanoboy):console_t(_nanoboy){
     memory_viewer.init(gba);
     tilemap_viewer.init(gba,nanoboy->renderer);
     palette_viewer.init(gba,nanoboy->renderer);
+    wave_form.init(gba);
 }
 
 gba_console_t::~gba_console_t(){
@@ -71,7 +72,7 @@ void gba_console_t::update_screen_texture(){
 
 
 bool gba_console_t::take_screenshot(const char* path){
-    gba_unused(path);
+    emu_unused(path);
     return false;
 }
 
@@ -89,25 +90,26 @@ void gba_console_t::remove_cartridge(){
     debugger.clear();
     memory_viewer.clear();
     palette_viewer.clear();
+    wave_form.clear();
 
     gba_remove_cartridge(gba);
 }
 
 
 void gba_console_t::increase_speed(){
-
+    gba_set_speed(gba,gba->speed + gba_speed_step);
 }
 
 void gba_console_t::decrease_speed(){
-
+    gba_set_speed(gba,gba->speed - gba_speed_step);
 }
 
 void gba_console_t::set_speed(float speed){
-    gba_unused(speed);
+    gba_set_speed(gba,speed);
 }
 
 float gba_console_t::get_speed(){
-    return 0.0f;
+    return gba->speed;
 }
 
 void gba_console_t::pause(){
@@ -122,69 +124,70 @@ void gba_console_t::reset(){
 
     tilemap_viewer.clear();
     palette_viewer.clear();
+    wave_form.clear();
 
     gba_reset(gba);
 }
 
 
 void gba_console_t::save_ram(const char* path){
-    gba_unused(path);
+    emu_unused(path);
 }
 
 void gba_console_t::load_ram(const char* path){
-    gba_unused(path);
+    emu_unused(path);
 }
 
 
 void gba_console_t::save_rtc(const char* path){
-    gba_unused(path);
+    emu_unused(path);
 }
 
 void gba_console_t::load_rtc(const char* path){
-    gba_unused(path);
+    emu_unused(path);
 }
 
 
 void gba_console_t::save_cheats(const char* path){
-    gba_unused(path);
+    emu_unused(path);
 }
 
 void gba_console_t::load_cheats(const char* path){
-    gba_unused(path);
+    emu_unused(path);
 }
 
 
 bool gba_console_t::savestate_serialize(const char* path){
-    gba_unused(path);
+    emu_unused(path);
     return false;
 }
 
 bool gba_console_t::savestate_deserialize(const char* path){
-    gba_unused(path);
+    emu_unused(path);
     return false;
 }
 
 bool gba_console_t::savestate_get_info(const char* path,console_savestate_info_t* info){
-    gba_unused(path);
-    gba_unused(info);
+    emu_unused(path);
+    emu_unused(info);
     return false;
 }
 
 
 void gba_console_t::set_rewind_enabled(bool enabled){
-    gba_unused(enabled);
+    emu_unused(enabled);
 }
 
 void gba_console_t::set_rewind_capacity(uint32_t capacity){
-    gba_unused(capacity);
+    emu_unused(capacity);
 }
 
 void gba_console_t::set_rewind_recording_interval(uint32_t interval){
-    gba_unused(interval);
+    emu_unused(interval);
 }
 
 void gba_console_t::set_rewind_frame_time(float time){
-    gba_unused(time);
+    emu_unused(time);
 }
 
 bool gba_console_t::start_rewind(){
@@ -205,4 +208,5 @@ void gba_console_t::render_imgui_windows(){
     memory_viewer.render();
     tilemap_viewer.render();
     palette_viewer.render();
+    wave_form.render();
 }

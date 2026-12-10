@@ -4,11 +4,6 @@
 
 class screen_t {
 private:
-    struct gb_layer_t {
-        bool background_disabled = false;
-        bool objects_disabled = false;
-    };
-
     nanoboy_t* nanoboy = nullptr;
 
     int base_width = gba_screen_width;
@@ -20,7 +15,8 @@ private:
     bool interframe_blending = false;
     bool bilinear_filtering = false;
 
-    gb_layer_t gb_layer;
+    bool gb_layer_enabled[gb_ppu_layer_count];
+    bool gba_layer_enabled[gba_ppu_layer_count];
 
     SDL_Rect embedded_rect{};
 
@@ -31,6 +27,8 @@ private:
     ImVec2 floating_size{};
     ImVec2 last_evail_size{};
 
+    void load_default();
+    
     void set_embedded_scale(int new_scale);
 
     void set_bilinear_filtering(bool new_bilinear_filtering);
@@ -41,10 +39,6 @@ private:
     void toggle_interger_scale();
     void toggle_interframe_blending();
     void toggle_bilinear_filtering();
-
-    void toggle_disable_gb_background();
-    void toggle_disable_gb_objects();
-
 public:
     void init(nanoboy_t* _nanoboy);
 

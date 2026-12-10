@@ -8,7 +8,7 @@ bool gb_mbc6_init(gb_cartridge_t* cartridge,uint8_t flags){
     gb_mbc6_t* mbc6 = (gb_mbc6_t*)malloc(sizeof(gb_mbc6_t));
 
     if(!mbc6){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         return false;
     }
     

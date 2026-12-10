@@ -18,10 +18,11 @@ bool gba_eeprom_init(gba_eeprom_t* eeprom,uint32_t length){
         eeprom->data = (uint8_t*)malloc(0x200);
 
         if(eeprom->data == NULL){
-            gba_printf_errno(malloc);
+            emu_printf_errno(malloc);
             return false;
         }
         
+        memset(eeprom->data,0xFF,0x200);
         eeprom->length = 0x200;
         eeprom->address_length = 0x06;
         eeprom->address_mask = 0x3F;
@@ -30,10 +31,11 @@ bool gba_eeprom_init(gba_eeprom_t* eeprom,uint32_t length){
         eeprom->data = (uint8_t*)malloc(0x2000);
 
         if(eeprom->data == NULL){
-            gba_printf_errno(malloc);
+            emu_printf_errno(malloc);
             return false;
         }
 
+        memset(eeprom->data,0xFF,0x2000);
         eeprom->length = 0x2000;
         eeprom->address_length = 0x0E;
         eeprom->address_mask = 0x3FF;

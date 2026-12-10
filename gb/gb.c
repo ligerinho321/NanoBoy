@@ -4,7 +4,7 @@ gb_t* gb_new(){
     gb_t* gb = (gb_t*)malloc(sizeof(gb_t));
     
     if(!gb){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         return NULL;
     }
 
@@ -52,7 +52,7 @@ gb_t* gb_new(){
 
     gb_rewind_init(&gb->rewind,gb);
     gb_printer_init(&gb->printer,gb);
-    gb_frame_timer_init(&gb->frame_timer);
+    frame_timer_init(&gb->frame_timer);
     gb_breakpoint_manager_init(&gb->breakpoint_manager,gb);
     gb_event_manager_init(&gb->event_manager,gb);
 
@@ -72,7 +72,7 @@ bool gb_insert_cartridge(gb_t* gb,const char* path){
     uint8_t* data = NULL;
     size_t length = 0;
 
-    if(!gb_load_file(path,(void**)&data,&length)){
+    if(!load_file(path,(void**)&data,&length)){
         gb_remove_cartridge(gb);
         return false;
     }
@@ -98,7 +98,7 @@ bool gb_insert_cartridge_from_memory(gb_t* gb,uint8_t* rom,size_t length){
     gb_reset(gb);
 
     if(!gb->paused){
-        gb_frame_timer_start(&gb->frame_timer);
+        frame_timer_start(&gb->frame_timer);
     }
 
     return true;
@@ -112,7 +112,7 @@ void gb_remove_cartridge(gb_t* gb){
 
     gb_rewind_unload(&gb->rewind);
 
-    gb_frame_timer_stop(&gb->frame_timer);
+    frame_timer_stop(&gb->frame_timer);
 }
 
 
@@ -136,14 +136,14 @@ void gb_pause(gb_t* gb,bool paused){
         gb_timer_update(&gb->timer);
         gb_timer_schedule_next_event(&gb->timer);
         
-        gb_frame_timer_stop(&gb->frame_timer);
+        frame_timer_stop(&gb->frame_timer);
     }
     else{
         if(gb->breakpoint_manager.enabled){
             gb->breakpoint_manager.last_check_address = gb->cpu.state.pc;
         }
 
-        gb_frame_timer_start(&gb->frame_timer);
+        frame_timer_start(&gb->frame_timer);
     }
 }
 
@@ -290,7 +290,7 @@ void gb_switch_speed(gb_t* gb){
 
 
 void gb_write_key0_register(void* data,uint8_t value,uint16_t address){
-    gb_unused(address);
+    emu_unused(address);
 
     gb_t* gb = (gb_t*)data;
 
@@ -304,7 +304,7 @@ uint8_t gb_peek_key0_register(gb_t* gb){
 
 
 void gb_write_key1_register(void* data,uint8_t value,uint16_t address){
-    gb_unused(address);
+    emu_unused(address);
 
     gb_t* gb = (gb_t*)data;
 
@@ -321,14 +321,14 @@ uint8_t gb_peek_key1_register(gb_t* gb){
 }
 
 uint8_t gb_read_key1_register(void* data,uint16_t address){
-    gb_unused(address);
+    emu_unused(address);
     gb_t* gb = (gb_t*)data;
     return gb_read_key1_register_internal(gb);
 }
 
 
 void gb_write_opri_register(void* data,uint8_t value,uint16_t address){
-    gb_unused(address);
+    emu_unused(address);
 
     gb_t* gb = (gb_t*)data;
 
@@ -345,7 +345,7 @@ uint8_t gb_peek_opri_register(gb_t* gb){
 }
 
 uint8_t gb_read_opri_register(void* data,uint16_t address){
-    gb_unused(address);
+    emu_unused(address);
     gb_t* gb = (gb_t*)data;
     return gb_read_opri_register_internal(gb);
 }

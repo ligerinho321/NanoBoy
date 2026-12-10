@@ -24,6 +24,8 @@ typedef struct _gba_t {
 
     bool cartridge_inserted;
     bool paused;
+
+    float speed;
     
     gba_cpu_t cpu;
     gba_ppu_t ppu;
@@ -39,7 +41,7 @@ typedef struct _gba_t {
     gba_boot_t boot;
     gba_schedule_t schedule;
 
-    gba_frame_timer_t frame_timer;
+    frame_timer_t frame_timer;
     gba_breakpoint_manager_t breakpoint_manager;
     
     uint64_t cycle;
@@ -54,6 +56,8 @@ gba_t* gba_new();
 bool gba_insert_cartridge(gba_t* gba,const char* path);
 bool gba_insert_cartridge_from_memory(gba_t* gba,uint8_t* rom,size_t length);
 void gba_remove_cartridge(gba_t* gba);
+
+void gba_set_speed(gba_t* gba,float new_speed);
 
 void gba_pause(gba_t* gba,bool paused);
 

@@ -90,19 +90,19 @@ void gb_cheats_t::load(const char* path){
     cJSON* array = nullptr;
     cJSON* object = nullptr;
 
-    if(!gb_load_file(path,(void**)&data,&len)){
+    if(!load_file(path,(void**)&data,&len)){
         goto end;
     }
 
     json = cJSON_ParseWithLength(data,len);
     if(!json){
-        gb_printf_error("cJSON_ParserWithLength failed\n");
+        emu_printf_error("cJSON_ParserWithLength failed\n");
         goto end;
     }
 
     array = cJSON_GetObjectItemCaseSensitive(json,"Cheats");
     if(!array){
-        gb_printf_error("cJSON_GetObjectItemCaseSensitive failed");
+        emu_printf_error("cJSON_GetObjectItemCaseSensitive failed");
         goto end;
     }
 
@@ -149,8 +149,8 @@ void gb_cheats_t::save(const char* path){
 
     char* string = cJSON_Print(json);
     
-    if(!gb_save_file(path,string,strlen(string))){
-        gb_printf_error("gb_save_file failed");        
+    if(!save_file(path,string,strlen(string))){
+        emu_printf_error("save_file failed");        
     }
 
     free(string);
@@ -227,7 +227,7 @@ void gb_cheats_t::load_cheat_codes(cheat_t* cheat){
 
             while(it != end){
                 if(sscanf(it->str().c_str(),"%2hhx%1hhx-%2hhx%1hhx-%1hhx%1hhx%1hhx",&nv,&ahl,&al,&ahh,&hvh,&h,&hvl) != 7){
-                    gb_printf_error("sscanf failed get values");
+                    emu_printf_error("sscanf failed get values");
                 }
 
                 code.new_value = nv;
@@ -257,7 +257,7 @@ void gb_cheats_t::load_cheat_codes(cheat_t* cheat){
 
             while(it != end){
                 if(sscanf(it->str().c_str(),"%2hhx%2hhx%2hhx%2hhx",&type,&value,&addr_lo,&addr_hi) != 4){
-                    gb_printf_error("sscanf failed get values");
+                    emu_printf_error("sscanf failed get values");
                 }
 
                 code.new_value = value;

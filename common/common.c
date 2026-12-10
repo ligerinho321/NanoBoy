@@ -1,34 +1,111 @@
-#include "utils.h"
-#include "gb.h"
+#include "common.h"
 
-void gb_ring_buffer_init(gb_ring_buffer_t* rb,size_t size){
+
+void frame_timer_init(frame_timer_t* ft){
+#ifdef _WIN32
+    if(!QueryPerformanceFrequency(&ft->freq)){
+        emu_printf_error("QueryPerformanceFrequency");
+    }
+#else
+    (void)ft;
+#endif
+}
+
+void frame_timer_clock(frame_timer_t* ft){
+    
+    ++ft->frame_count;
+
+#ifdef _WIN32
+    LARGE_INTEGER current = {0};
+
+    if(!QueryPerformanceCounter(&current)){
+        emu_printf_error("QueryPerformanceCounter failed");
+    }
+
+    float elapsed = (float)(current.QuadPart - ft->last.QuadPart) / (float)ft->freq.QuadPart;
+#else
+    struct timespec current = {0};
+        
+    if(clock_gettime(CLOCK_MONOTONIC,&current) < 0){
+        emu_printf_errno(clock_gettime);
+    }
+
+    float elapsed = (current.tv_sec - ft->last.tv_sec) + ((current.tv_nsec - ft->last.tv_nsec) / 1e+9);
+#endif
+
+    if(elapsed > 1.0f){
+        ft->last = current;
+        ft->fps = ft->frame_count / elapsed;
+        ft->frame_count = 0;
+    }
+}
+
+void frame_timer_start(frame_timer_t* ft){
+    ft->frame_count = 0;
+    ft->cycles = 0;
+#ifdef _WIN32
+    if(!QueryPerformanceCounter(&ft->last)){
+        emu_printf_error("QueryPerformanceCounter failed");
+    }
+#else
+    if(clock_gettime(CLOCK_MONOTONIC,&ft->last) < 0){
+        emu_printf_errno(clock_gettime);
+    }
+#endif
+}
+
+void frame_timer_stop(frame_timer_t* ft){
+    ft->fps = 0.0f;
+}
+
+
+
+#define memory_order_relaxed __ATOMIC_RELAXED
+#define memory_order_acquire __ATOMIC_ACQUIRE
+#define memory_order_release __ATOMIC_RELEASE
+
+#define atomic_load_explicit(ptr,memory_order)({\
+    emu_auto _ptr_tmp = ptr;\
+    __typeof__(*_ptr_tmp) _tmp_value;\
+    __atomic_load(_ptr_tmp,&_tmp_value,memory_order);\
+    _tmp_value;\
+})
+
+#define atomic_store_explicit(ptr,value,memory_order)({\
+    emu_auto _ptr_tmp = ptr;\
+    __typeof__(*_ptr_tmp) _tmp_value = value;\
+    __atomic_store(_ptr_tmp,&_tmp_value,memory_order);\
+})
+
+
+void ring_buffer_init(ring_buffer_t* rb,size_t size){
     rb->data = (uint8_t*)malloc(size + 1);
     rb->size = size + 1;
     rb->write = 0;
     rb->read = 0;
 }
 
-size_t gb_ring_buffer_writeable(gb_ring_buffer_t* rb){
-    size_t write = gb_atomic_load_explicit(&rb->write,gb_memory_order_relaxed);
-    size_t read = gb_atomic_load_explicit(&rb->read,gb_memory_order_acquire);
+size_t ring_buffer_writeable(ring_buffer_t* rb){
+    size_t write = atomic_load_explicit(&rb->write,memory_order_relaxed);
+    size_t read = atomic_load_explicit(&rb->read,memory_order_acquire);
     return (read + rb->size - write - 1) % rb->size;    
 }
 
-size_t gb_ring_buffer_readable(gb_ring_buffer_t* rb){
-    size_t write = gb_atomic_load_explicit(&rb->write,gb_memory_order_acquire);
-    size_t read = gb_atomic_load_explicit(&rb->read,gb_memory_order_relaxed);
+size_t ring_buffer_readable(ring_buffer_t* rb){
+    size_t write = atomic_load_explicit(&rb->write,memory_order_acquire);
+    size_t read = atomic_load_explicit(&rb->read,memory_order_relaxed);
     return (write + rb->size - read) % rb->size;
 }
 
-size_t gb_ring_buffer_write(gb_ring_buffer_t* rb,const uint8_t* src,size_t len){
+size_t ring_buffer_write(ring_buffer_t* rb,const uint8_t* src,size_t len){
     
-    size_t writable = gb_ring_buffer_writeable(rb);
+    size_t writable = ring_buffer_writeable(rb);
     
     if(!writable || !len) return 0;
 
-    len = gb_min(len,writable);
+    len = emu_min(len,writable);
 
-    size_t write = gb_atomic_load_explicit(&rb->write,gb_memory_order_relaxed);
+    size_t write = atomic_load_explicit(&rb->write,memory_order_relaxed);
 
     if(write + len > rb->size){
         
@@ -42,20 +119,20 @@ size_t gb_ring_buffer_write(gb_ring_buffer_t* rb,const uint8_t* src,size_t len){
         memcpy(rb->data + write,src,len);
     }
 
-    gb_atomic_store_explicit(&rb->write,(write + len) % rb->size,gb_memory_order_release);
+    atomic_store_explicit(&rb->write,(write + len) % rb->size,memory_order_release);
 
     return len;
 }
 
-size_t gb_ring_buffer_read(gb_ring_buffer_t* rb,uint8_t* dst,size_t len){
+size_t ring_buffer_read(ring_buffer_t* rb,uint8_t* dst,size_t len){
     
-    size_t readable = gb_ring_buffer_readable(rb);
+    size_t readable = ring_buffer_readable(rb);
 
     if(!readable || !len) return 0;
 
-    len = gb_min(len,readable);
+    len = emu_min(len,readable);
 
-    size_t read = gb_atomic_load_explicit(&rb->read,gb_memory_order_relaxed);
+    size_t read = atomic_load_explicit(&rb->read,memory_order_relaxed);
 
     if(read + len > rb->size){
         
@@ -69,83 +146,25 @@ size_t gb_ring_buffer_read(gb_ring_buffer_t* rb,uint8_t* dst,size_t len){
         memcpy(dst,rb->data + read,len);
     }
 
-    gb_atomic_store_explicit(&rb->read,(read + len) % rb->size,gb_memory_order_release);
+    atomic_store_explicit(&rb->read,(read + len) % rb->size,memory_order_release);
 
     return len;
 }
 
-void gb_ring_buffer_clear(gb_ring_buffer_t* rb){
-    gb_atomic_store_explicit(&rb->write,0,gb_memory_order_relaxed);
-    gb_atomic_store_explicit(&rb->read,0,gb_memory_order_relaxed);
+void ring_buffer_clear(ring_buffer_t* rb){
+    atomic_store_explicit(&rb->write,0,memory_order_relaxed);
+    atomic_store_explicit(&rb->read,0,memory_order_relaxed);
 }
 
-void gb_ring_buffer_free(gb_ring_buffer_t* ring_buffer){
-    free(ring_buffer->data);
-}
-
-
-void gb_frame_timer_init(gb_frame_timer_t* frame_timer){
-#ifdef _WIN32
-    if(!QueryPerformanceFrequency(&frame_timer->freq)){
-        gb_printf_error("QueryPerformanceFrequency");
-    }
-#else
-    gb_unused(frame_timer);
-#endif
-}
-
-void gb_frame_timer_clock(gb_frame_timer_t* frame_timer){
-    
-    ++frame_timer->frame_count;
-
-#ifdef _WIN32
-    LARGE_INTEGER current = {0};
-
-    if(!QueryPerformanceCounter(&current)){
-        gb_printf_error("QueryPerformanceCounter failed");
-    }
-
-    float elapsed = (float)(current.QuadPart - frame_timer->last.QuadPart) / (float)frame_timer->freq.QuadPart;
-#else
-    struct timespec current = {0};
-        
-    if(clock_gettime(CLOCK_MONOTONIC,&current) < 0){
-        gb_printf_errno(clock_gettime);
-    }
-
-    float elapsed = (current.tv_sec - frame_timer->last.tv_sec) + ((current.tv_nsec - frame_timer->last.tv_nsec) / 1e+9);
-#endif
-
-    if(elapsed > 1.0f){
-        frame_timer->last = current;
-        frame_timer->fps = frame_timer->frame_count / elapsed;
-        frame_timer->frame_count = 0;
-    }
-}
-
-void gb_frame_timer_start(gb_frame_timer_t* frame_timer){
-    frame_timer->frame_count = 0;
-    frame_timer->cycles = 0;
-#ifdef _WIN32
-    if(!QueryPerformanceCounter(&frame_timer->last)){
-        gb_printf_error("QueryPerformanceCounter failed");
-    }
-#else
-    if(clock_gettime(CLOCK_MONOTONIC,&frame_timer->last) < 0){
-        gb_printf_errno(clock_gettime);
-    }
-#endif
-}
-
-void gb_frame_timer_stop(gb_frame_timer_t* frame_timer){
-    frame_timer->fps = 0.0f;
+void ring_buffer_free(ring_buffer_t* rb){
+    free(rb->data);
 }
 
 
-bool gb_save_file(const char* filename,void* data,size_t len){
+bool save_file(const char* filename,void* data,size_t len){
     FILE* file = fopen(filename,"wb");
     if(!file){
-        gb_printf_errno(fopen);
+        emu_printf_errno(fopen);
         return false;
     }
 
@@ -155,7 +174,7 @@ bool gb_save_file(const char* filename,void* data,size_t len){
     return true;
 }
 
-bool gb_load_file(const char* filename,void** data,size_t* len){
+bool load_file(const char* filename,void** data,size_t* len){
 
     *data = NULL;
     *len = 0;
@@ -165,7 +184,7 @@ bool gb_load_file(const char* filename,void** data,size_t* len){
     FILE* file = fopen(filename,"rb");
 
     if(!file){
-        gb_printf_errno(fopen);
+        emu_printf_errno(fopen);
         goto fail;
     }
 
@@ -177,13 +196,13 @@ bool gb_load_file(const char* filename,void** data,size_t* len){
 
     *data = malloc(*len);
     if(!*data){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         goto fail;
     }
 
     read_bytes = fread(*data,1,*len,file);
     if(read_bytes != *len){
-        gb_printf_error("fread failed");
+        emu_printf_error("fread failed");
         goto fail;
     }
     
@@ -204,7 +223,7 @@ bool gb_load_file(const char* filename,void** data,size_t* len){
 }
 
 
-uint32_t gb_crc32(const uint8_t* buffer,size_t len){
+uint32_t crc32(const uint8_t* buffer,size_t len){
 
     static const uint32_t crc_table[256] = {
         0x00000000L, 0x77073096L, 0xee0e612cL, 0x990951baL, 0x076dc419L,

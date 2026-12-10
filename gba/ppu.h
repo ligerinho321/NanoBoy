@@ -2,21 +2,37 @@
 
 #include "utils.h"
 
-typedef struct _gba_ppu_lcd_control_t {
-    uint8_t bg_mode : 3;
-    bool reserved : 1;
-    bool frame_select : 1;
-    bool hblank_interval_free : 1;
-    bool obj_vram_mapping : 1;
-    bool forced_blank : 1;
-    bool bg0_enabled : 1;
-    bool bg1_enabled : 1;
-    bool bg2_enabled : 1;
-    bool bg3_enabled : 1;
-    bool obj_enabled : 1;
-    bool window0_enabled : 1;
-    bool window1_enabled : 1;
-    bool obj_window_enabled : 1;
+enum{
+    gba_ppu_bg0_layer,
+    gba_ppu_bg1_layer,
+    gba_ppu_bg2_layer,
+    gba_ppu_bg3_layer,
+    gba_ppu_obj_layer,
+    gba_ppu_layer_count
+};
+
+extern const char* gba_ppu_layer_names[gba_ppu_layer_count];
+
+
+typedef union _gba_ppu_lcd_control_t {
+    struct{
+        uint8_t bg_mode : 3;
+        uint8_t reserved : 1;
+        uint8_t frame_select : 1;
+        uint8_t hblank_interval_free : 1;
+        uint8_t obj_mapping_1d : 1;
+        uint8_t forced_blank : 1;
+        uint8_t bg0_enabled : 1;
+        uint8_t bg1_enabled : 1;
+        uint8_t bg2_enabled : 1;
+        uint8_t bg3_enabled : 1;
+        uint8_t obj_enabled : 1;
+        uint8_t window0_enabled : 1;
+        uint8_t window1_enabled : 1;
+        uint8_t obj_window_enabled : 1;
+    };
+    uint8_t b[2];
+    uint16_t v;
 } gba_ppu_lcd_control_t;
 
 typedef struct _gba_ppu_lcd_status_t {
@@ -111,6 +127,8 @@ typedef struct _gba_ppu_merge_order_t {
 
 typedef struct _gba_ppu_t {
     gba_t* gba;
+
+    bool layer_enabled[gba_ppu_layer_count];
 
     gba_ppu_lcd_control_t lcd_control;
     

@@ -344,22 +344,22 @@ void save_image(std::filesystem::path path,const void* data,int width,int height
 
     if(!strcasecmp(extension.c_str(),".png")){
         if(!stbi_write_png(path.u8string().c_str(),width,height,bytes_per_pixel,data,width * bytes_per_pixel)){
-            gb_printf_error("stbi_write_png failed\n");
+            emu_printf_error("stbi_write_png failed\n");
         }
     }
     else if(!strcasecmp(extension.c_str(),".bmp")){
         if(!stbi_write_bmp(path.u8string().c_str(),width,height,bytes_per_pixel,data)){
-            gb_printf_error("stbi_write_bmp failed\n");
+            emu_printf_error("stbi_write_bmp failed\n");
         }
     }
     else if(!strcasecmp(extension.c_str(),".tga")){
         if(!stbi_write_tga(path.u8string().c_str(),width,height,bytes_per_pixel,data)){
-            gb_printf_error("stbi_write_tga failed\n");
+            emu_printf_error("stbi_write_tga failed\n");
         }
     }
     else if(!strcasecmp(extension.c_str(),".jpg")){
         if(!stbi_write_jpg(path.u8string().c_str(),width,height,bytes_per_pixel,data,100)){
-            gb_printf_error("stbi_write_jpg failed\n");
+            emu_printf_error("stbi_write_jpg failed\n");
         }
     }
 }

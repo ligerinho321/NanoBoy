@@ -54,7 +54,7 @@ void gb_timer_schedule_next_event(gb_timer_t* timer){
             frame_sequencer_cycles = frame_sequencer_period - frame_sequencer_mod;
         }
 
-        state->next_schedule_event += gb_min(tima_cycles,frame_sequencer_cycles);
+        state->next_schedule_event += emu_min(tima_cycles,frame_sequencer_cycles);
     }
 }
 

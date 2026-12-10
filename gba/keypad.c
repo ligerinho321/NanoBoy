@@ -69,7 +69,7 @@ void gba_keypad_update_irq_line(gba_keypad_t* keypad){
     }
 
     if(!keypad->irq_line && new_irq_line){
-        gba_interrupt_request(keypad->gba,gba_interrupt_keypad_flag);
+        gba_interrupt_request(keypad->gba,gba_interrupt_keypad_flag,0);
     }
 
     keypad->irq_line = new_irq_line;

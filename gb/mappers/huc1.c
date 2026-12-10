@@ -7,7 +7,7 @@ bool gb_huc1_init(gb_cartridge_t* cartridge,uint8_t flags){
     gb_huc1_t* huc1 = (gb_huc1_t*)malloc(sizeof(gb_huc1_t));
 
     if(!huc1){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         return false;
     }
 
@@ -84,15 +84,15 @@ void gb_huc1_write_register_1(void* data,uint8_t value,uint16_t address){
 
 
 void gb_huc1_write_ir_register(void* data,uint8_t value,uint16_t address){
-    gb_unused(data);
-    gb_unused(value);
-    gb_unused(address);
+    emu_unused(data);
+    emu_unused(value);
+    emu_unused(address);
     //Write to this region to control the IR transmitter. $01 turns it on, $00 turns it off.
 }
 
 uint8_t gb_huc1_read_ir_register(void* data,uint16_t address){
-    gb_unused(data);
-    gb_unused(address);
+    emu_unused(data);
+    emu_unused(address);
     // Read from this region to see either $C1 (saw light) or $C0 (did not see light).
     return 0xC0;
 }

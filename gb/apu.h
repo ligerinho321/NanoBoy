@@ -1,7 +1,7 @@
 #pragma once
 
 #include "utils.h"
-#include "third_party/blip_buf.h"
+#include "../third_party/blip_buf/blip_buf.h"
 
 typedef struct _gb_apu_t gb_apu_t;
 
@@ -159,7 +159,7 @@ typedef struct _gb_apu_t {
     gb_channel_frame_t noise_frame;
     gb_mixer_frame_t mixer_frame;
 
-    gb_ring_buffer_t ring_buffer;
+    ring_buffer_t ring_buffer;
 
     gb_memory_descriptor_t square1_register_descriptor;
     gb_memory_descriptor_t square2_register_descriptor;
@@ -172,9 +172,6 @@ typedef struct _gb_apu_t {
 
     gb_apu_handler_t* handlers;
 } gb_apu_t;
-
-
-#define gb_read_samples(gb,data,len) gb_ring_buffer_read(&(gb)->apu.ring_buffer,data,len);
 
 #ifdef __cplusplus
 extern "C" {

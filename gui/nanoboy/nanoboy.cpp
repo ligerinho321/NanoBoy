@@ -320,7 +320,7 @@ void nanoboy_t::save_settings(){
     
     char* settings_string = cJSON_Print(settings_object);
 
-    gb_save_file(get_settings_path().c_str(),settings_string,strlen(settings_string));
+    save_file(get_settings_path().c_str(),settings_string,strlen(settings_string));
 
     free(settings_string);
     
@@ -331,7 +331,7 @@ void nanoboy_t::load_settings(){
     char* data = nullptr;
     size_t len = 0;
 
-    if(!gb_load_file(get_settings_path().c_str(),(void**)&data,&len)){
+    if(!load_file(get_settings_path().c_str(),(void**)&data,&len)){
         return;
     }
 
@@ -340,7 +340,7 @@ void nanoboy_t::load_settings(){
     cJSON* is_cgb_bool = nullptr;
 
     if(!settings_object){
-        gb_printf_error("cJSON_ParserWidthLength failed");
+        emu_printf_error("cJSON_ParserWidthLength failed");
         goto end;
     }
 
@@ -428,7 +428,7 @@ void nanoboy_t::insert_cartridge(std::filesystem::path path){
     uint8_t* data = nullptr;
     size_t length = 0;
 
-    if(!gb_load_file(path.u8string().c_str(),(void**)&data,&length)) goto fail;
+    if(!load_file(path.u8string().c_str(),(void**)&data,&length)) goto fail;
 
     if(gb_cartridge_rom_is_valid(data,length)){
 

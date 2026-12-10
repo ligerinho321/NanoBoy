@@ -82,7 +82,7 @@ public:
 
 
     size_t read_samples(uint8_t* data,int len) override {
-        return gb_read_samples(gb,data,len);
+        return ring_buffer_read(&gb->apu.ring_buffer,data,len);
     }
 
 

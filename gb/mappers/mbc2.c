@@ -8,7 +8,7 @@ bool gb_mbc2_init(gb_cartridge_t* cartridge,uint8_t flags){
     gb_mbc2_t* mbc2 = malloc(sizeof(gb_mbc2_t));
 
     if(!mbc2){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         return false;
     }
 
@@ -32,7 +32,7 @@ bool gb_mbc2_init(gb_cartridge_t* cartridge,uint8_t flags){
     cartridge->ram = (uint8_t*)malloc(gb_mbc2_ram_length);
     
     if(!cartridge->ram){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         return false;
     }
 
@@ -52,7 +52,7 @@ void gb_mbc2_write_register(void* data,uint8_t value,uint16_t address){
     gb_mbc2_t* mbc2 = (gb_mbc2_t*)cartridge->mapper.data;
 
     if(address & 0x0100){
-        mbc2->rom_bank = gb_max(0x01,value & 0x0F);
+        mbc2->rom_bank = emu_max(0x01,value & 0x0F);
         gb_cartridge_set_rom1_bank(cartridge,mbc2->rom_bank);
     }
     else{

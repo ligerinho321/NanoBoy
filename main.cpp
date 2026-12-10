@@ -1,8 +1,8 @@
 #include <gui/nanoboy/nanoboy.hpp>
 
 int main(int n_args, char** args){
-    gb_unused(n_args);
-    gb_unused(args);
+    emu_unused(n_args);
+    emu_unused(args);
 
     nanoboy_t* nanoboy = new nanoboy_t();
     

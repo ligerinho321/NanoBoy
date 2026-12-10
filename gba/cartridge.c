@@ -28,7 +28,7 @@ bool gba_cartridge_load(gba_cartridge_t* cartridge,uint8_t* rom,size_t length){
 
     switch(cartridge->backup_type){
         case gba_cartridge_eeprom_backup:
-            if(cartridge->rom_length >= 0x1000000){
+            if(cartridge->rom_length > 0x1000000){
                 cartridge->eeprom_address = 0x0DFFFF00;
                 cartridge->eeprom_mask = 0xFFFFFF00;
             }
@@ -50,7 +50,7 @@ bool gba_cartridge_load(gba_cartridge_t* cartridge,uint8_t* rom,size_t length){
                 cartridge->sram_address_mask = 0x7FFF;
             }
             else{
-                gba_printf_errno(malloc);
+                emu_printf_errno(malloc);
             }
             break;
         }
@@ -171,7 +171,7 @@ bool gba_cartridge_verify_header_checksum(const uint8_t* rom){
 
 static void gba_cartridge_write_rom_raw(gba_cartridge_t* cartridge,uint8_t value,uint32_t address){
 
-    if(cartridge->backup_type == gba_cartridge_eeprom_backup && (address & cartridge->eeprom_mask) == cartridge->eeprom_mask){
+    if(cartridge->backup_type == gba_cartridge_eeprom_backup && (address & cartridge->eeprom_mask) == cartridge->eeprom_address){
         if(!(address & 0x01)){
             gba_eeprom_write(&cartridge->eeprom,value & 0x01);
         }

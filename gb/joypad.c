@@ -64,7 +64,7 @@ void gb_joypad_update(gb_joypad_t* joypad){
 
 
 void gb_joypad_write_register(void* data,uint8_t value,uint16_t address){
-    gb_unused(address);
+    emu_unused(address);
 
     gb_joypad_t* joypad = (gb_joypad_t*)data;
 
@@ -106,7 +106,7 @@ uint8_t gb_joypad_peek_register(gb_t* gb){
 }
 
 uint8_t gb_joypad_read_register(void* data,uint16_t address){
-    gb_unused(address);
+    emu_unused(address);
     gb_joypad_t* joypad = (gb_joypad_t*)data;
     return gb_joypad_read_register_internal(joypad);
 }

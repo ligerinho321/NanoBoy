@@ -78,7 +78,7 @@ typedef struct _gb_t {
     
     gb_rewind_t rewind;
     gb_printer_t printer;
-    gb_frame_timer_t frame_timer;
+    frame_timer_t frame_timer;
     gb_breakpoint_manager_t breakpoint_manager;
     gb_event_manager_t event_manager;
     

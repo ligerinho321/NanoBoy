@@ -20,15 +20,15 @@ void savestate_t::init(nanoboy_t* _nanoboy){
 
     float save_width = ImGui::CalcTextSize(str_save).x;
     
-    width = gb_max(width,save_width);
+    width = emu_max(width,save_width);
     
     float load_width = ImGui::CalcTextSize(str_load).x;
     
-    width = gb_max(width,load_width);
+    width = emu_max(width,load_width);
 
     float delete_width = ImGui::CalcTextSize(str_delete).x;
 
-    width = gb_max(width,delete_width);
+    width = emu_max(width,delete_width);
 
     button_size.x = width + style.FramePadding.x * 2.0f;
     button_size.y = 0.0f;
@@ -110,7 +110,7 @@ void savestate_t::delete_slot(int index){
 
         nanoboy->notification_manager.push_notification("Failed To Delete State #%d",index);
 
-        gb_printf_error(exception.what());
+        emu_printf_error(exception.what());
     }
 }
 

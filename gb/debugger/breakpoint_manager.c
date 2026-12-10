@@ -56,11 +56,11 @@ void gb_breakpoint_manager_enable(gb_t* gb,bool enabled){
 
 
 void gb_breakpoint_manager_add(gb_t* gb,gb_breakpoint_t* breakpoint){
-    gb_list_add_element(gb->breakpoint_manager.breakpoints,breakpoint,gb_breakpoint_t);
+    emu_list_add_element(gb->breakpoint_manager.breakpoints,breakpoint,gb_breakpoint_t);
 }
 
 void gb_breakpoint_manager_remove(gb_t* gb,gb_breakpoint_t* breakpoint){
-    gb_list_remove_element(gb->breakpoint_manager.breakpoints,breakpoint,gb_breakpoint_t);
+    emu_list_remove_element(gb->breakpoint_manager.breakpoints,breakpoint,gb_breakpoint_t);
 }
 
 void gb_breakpoint_manager_clear(gb_t* gb){

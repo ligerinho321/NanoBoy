@@ -283,7 +283,7 @@ void gba_memory_type_import(gba_t* gba,uint8_t memory_type,const char* path){
     uint8_t* data = NULL;
     size_t length = 0;
 
-    if(!gba_load_file(path,(void**)&data,&length)) return;
+    if(!load_file(path,(void**)&data,&length)) return;
 
     gba_memory_type_write(gba,memory_type,0,data,length);
 }
@@ -294,7 +294,7 @@ void gba_memory_type_export(gba_t* gba,uint8_t memory_type,const char* path){
             FILE* file = fopen(path,"wb");
 
             if(!file){
-                gba_printf_errno(fopen);
+                emu_printf_errno(fopen);
                 return;
             }
 
@@ -323,35 +323,35 @@ void gba_memory_type_export(gba_t* gba,uint8_t memory_type,const char* path){
             break;
         }
         case gba_memory_bios_type:{
-            gba_save_file(path,gba->boot.data,gba_boot_length);
+            save_file(path,gba->boot.data,gba_boot_length);
             break;
         }
         case gba_memory_ewram_type:{
-            gba_save_file(path,gba->memory.ewram,gba_ewram_length);
+            save_file(path,gba->memory.ewram,gba_ewram_length);
             break;
         }
         case gba_memory_iwram_type:{
-            gba_save_file(path,gba->memory.iwram,gba_iwram_length);
+            save_file(path,gba->memory.iwram,gba_iwram_length);
             break;
         }
         case gba_memory_cram_type:{
-            gba_save_file(path,gba->ppu.cram,gba_cram_length);
+            save_file(path,gba->ppu.cram,gba_cram_length);
             break;
         }
         case gba_memory_vram_type:{
-            gba_save_file(path,gba->ppu.vram,gba_vram_length);
+            save_file(path,gba->ppu.vram,gba_vram_length);
             break;
         }
         case gba_memory_oam_type:{
-            gba_save_file(path,gba->ppu.oam,gba_oam_length);
+            save_file(path,gba->ppu.oam,gba_oam_length);
             break;
         }
         case gba_memory_rom_type:{
-            gba_save_file(path,gba->cartridge.rom,gba->cartridge.rom_length);
+            save_file(path,gba->cartridge.rom,gba->cartridge.rom_length);
             break;
         }
         case gba_memory_sram_type:{
-            gba_save_file(path,gba->cartridge.sram,gba->cartridge.sram_length);
+            save_file(path,gba->cartridge.sram,gba->cartridge.sram_length);
             break;
         }
     }

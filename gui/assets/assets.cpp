@@ -44710,21 +44710,21 @@ static bool assets_decompress(const uint8_t* src,size_t src_len,uint8_t** dst,si
     size_t result;
 
     if(dsize == ZSTD_CONTENTSIZE_UNKNOWN || dsize == ZSTD_CONTENTSIZE_ERROR){
-        gb_printf_error("ZSTD_getFrameContentSize failed");
+        emu_printf_error("ZSTD_getFrameContentSize failed");
         goto fail;
     }
 
     dbuff = (uint8_t*)malloc(dsize);
 
     if(!dbuff){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         goto fail;
     }
 
     result = ZSTD_decompress(dbuff,dsize,src,src_len);
 
     if(ZSTD_isError(result)){
-        gb_printf_error("ZSTD_decompress failed");
+        emu_printf_error("ZSTD_decompress failed");
         goto fail;
     }
 
@@ -44766,7 +44766,7 @@ void assets_load_window_icon(SDL_Window* window){
         SDL_SetWindowIcon(window,surface);
     }
     else{
-        gb_printf_error(SDL_GetError());
+        emu_printf_error(SDL_GetError());
     }
 
     SDL_FreeSurface(surface);

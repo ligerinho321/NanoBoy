@@ -75,7 +75,7 @@ std::uintmax_t file_base_dialog_t::number_of_entries_in_directory(const std::fil
     std::error_code error;
 
     for(const auto& entry : std::filesystem::directory_iterator(directory,std::filesystem::directory_options::skip_permission_denied,error)){
-        gb_unused(entry);
+        emu_unused(entry);
         n++;
     }
 

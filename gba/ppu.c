@@ -1,6 +1,15 @@
 #include "ppu.h"
 #include "gba.h"
 
+const char* gba_ppu_layer_names[gba_ppu_layer_count] = {
+    "Background 0",
+    "Background 1",
+    "Background 2",
+    "Background 3",
+    "Objects"
+};
+
+
 enum {
     gba_ppu_special_effect_none,
     gba_ppu_special_effect_alpha_blending,
@@ -66,11 +75,11 @@ void gba_ppu_init(gba_ppu_t* ppu,gba_t* gba){
 
 
 void gba_ppu_add_handler(gba_t* gba,gba_ppu_handler_t* handler){
-    gba_list_add_element(gba->ppu.handlers,handler,gba_ppu_handler_t);
+    emu_list_add_element(gba->ppu.handlers,handler,gba_ppu_handler_t);
 }
 
 void gba_ppu_remove_handler(gba_t* gba,gba_ppu_handler_t* handler){
-    gba_list_remove_element(gba->ppu.handlers,handler,gba_ppu_handler_t);
+    emu_list_remove_element(gba->ppu.handlers,handler,gba_ppu_handler_t);
 }
 
 
@@ -135,6 +144,8 @@ static inline void gba_ppu_bg_apply_mosaic_h(gba_ppu_t* ppu,uint8_t index){
 
 static void gba_ppu_render_bg_text(gba_ppu_t* ppu,uint8_t index){
 
+    if(!ppu->layer_enabled[index] || !(ppu->lcd_control.v & (0x100 << index))) return;
+    
     uint16_t* dst = ppu->bg_scanline[index];
     gba_ppu_bg_control_t* control = ppu->bg_control + index;
     gba_ppu_bg_scroll_t* scroll = ppu->bg_scroll + index;
@@ -240,13 +251,13 @@ static void gba_ppu_render_bg_text(gba_ppu_t* ppu,uint8_t index){
     gba_ppu_bg_apply_mosaic_h(ppu,index);
 }
 
-static void gba_ppu_render_bg_affine(gba_ppu_t* ppu,bool bg2){
+static void gba_ppu_render_bg_affine(gba_ppu_t* ppu,uint8_t index){
 
-    uint8_t index = bg2 ? 2 : 3;
+    if(!ppu->layer_enabled[index] || !(ppu->lcd_control.v & (0x100 << index))) return;
 
     uint16_t* dst = ppu->bg_scanline[index];
     gba_ppu_bg_control_t* control = ppu->bg_control + index;
-    gba_ppu_affine_t* affine = bg2 ? &ppu->bg2_affine : &ppu->bg3_affine;
+    gba_ppu_affine_t* affine = (index == gba_ppu_bg2_layer) ? &ppu->bg2_affine : &ppu->bg3_affine;
 
     uint32_t size = 128 << control->map_size;
     uint32_t columns = size >> 3;
@@ -294,12 +305,14 @@ static void gba_ppu_render_bg_affine(gba_ppu_t* ppu,bool bg2){
 
 static void gba_ppu_render_bg_bitmap3(gba_ppu_t* ppu){
 
+    if(!ppu->layer_enabled[gba_ppu_bg2_layer] || !(ppu->lcd_control.v & (0x100 << gba_ppu_bg2_layer))) return;
+
     int32_t src_x = ppu->bg2_affine.latch_x;
     int32_t src_y = ppu->bg2_affine.latch_y;
     int16_t dx = ppu->bg2_affine.dx.v;
     int16_t dy = ppu->bg2_affine.dy.v;
 
-    uint16_t* dst = ppu->bg_scanline[2];
+    uint16_t* dst = ppu->bg_scanline[gba_ppu_bg2_layer];
     
     uint8_t* fb = ppu->vram;
 
@@ -316,16 +329,19 @@ static void gba_ppu_render_bg_bitmap3(gba_ppu_t* ppu){
         }
     }
 
-    gba_ppu_bg_apply_mosaic_h(ppu,2);
+    gba_ppu_bg_apply_mosaic_h(ppu,gba_ppu_bg2_layer);
 }
 
 static void gba_ppu_render_bg_bitmap4(gba_ppu_t* ppu){
+
+    if(!ppu->layer_enabled[gba_ppu_bg2_layer] || !(ppu->lcd_control.v & (0x100 << gba_ppu_bg2_layer))) return;
+
     int32_t src_x = ppu->bg2_affine.latch_x;
     int32_t src_y = ppu->bg2_affine.latch_y;
     int16_t dx = ppu->bg2_affine.dx.v;
     int16_t dy = ppu->bg2_affine.dy.v;
 
-    uint16_t* dst = ppu->bg_scanline[2];
+    uint16_t* dst = ppu->bg_scanline[gba_ppu_bg2_layer];
 
     uint8_t* fb = ppu->vram + (ppu->lcd_control.frame_select ? 0xA000 : 0x0000);
 
@@ -348,16 +364,19 @@ static void gba_ppu_render_bg_bitmap4(gba_ppu_t* ppu){
         *dst++ = result;
     }
 
-    gba_ppu_bg_apply_mosaic_h(ppu,2);
+    gba_ppu_bg_apply_mosaic_h(ppu,gba_ppu_bg2_layer);
 }
 
 static void gba_ppu_render_bg_bitmap5(gba_ppu_t* ppu){
+
+    if(!ppu->layer_enabled[gba_ppu_bg2_layer] || !(ppu->lcd_control.v & (0x100 << gba_ppu_bg2_layer))) return;
+
     int32_t src_x = ppu->bg2_affine.latch_x;
     int32_t src_y = ppu->bg2_affine.latch_y;
     int16_t dx = ppu->bg2_affine.dx.v;
     int16_t dy = ppu->bg2_affine.dy.v;
 
-    uint16_t* dst = ppu->bg_scanline[2];
+    uint16_t* dst = ppu->bg_scanline[gba_ppu_bg2_layer];
 
     uint8_t* fb = ppu->vram + (ppu->lcd_control.frame_select ? 0xA000 : 0x0000);
 
@@ -374,7 +393,7 @@ static void gba_ppu_render_bg_bitmap5(gba_ppu_t* ppu){
         }
     }
 
-    gba_ppu_bg_apply_mosaic_h(ppu,2);
+    gba_ppu_bg_apply_mosaic_h(ppu,gba_ppu_bg2_layer);
 }
 
 
@@ -404,6 +423,46 @@ static inline void gba_ppu_obj_apply_mosaic_h(gba_ppu_t* ppu){
     }
 }
 
+static inline uint8_t gba_ppu_obj_color_index(gba_ppu_t* ppu,uint16_t base,int32_t u,int32_t v,uint8_t tcols,bool bpp8){
+    uint8_t color_index = 0;
+
+    uint8_t tc = u >> 3;
+    uint8_t tx = u & 7;
+
+    uint8_t tr = v >> 3;
+    uint8_t ty = v & 7;
+
+    uint32_t tile_index = 0;
+
+    if(bpp8){
+        if(ppu->lcd_control.obj_mapping_1d){
+            tile_index = (base + (tr * tcols) + (tc << 1)) & 0x3FF;
+        }
+        else{
+            tile_index = ((base + (tr << 5)) & 0x3E0) | (((base & ~1) + (tc << 1)) & 0x1F);
+        }
+
+        if(ppu->lcd_control.bg_mode < 3 || tile_index >= 512){
+            color_index = ppu->vram[0x10000 | (tile_index << 5) | (ty << 3) | tx];
+        }
+    }
+    else{
+        if(ppu->lcd_control.obj_mapping_1d){
+            tile_index = (base + (tr * tcols) + tc) & 0x3FF;
+        }
+        else{
+            tile_index = ((base + (tr << 5)) & 0x3E0) | ((base + tc) & 0x1F);
+        }
+        
+        if(ppu->lcd_control.bg_mode < 3 || tile_index >= 512){
+            color_index = ppu->vram[0x10000 | (tile_index << 5) | (ty << 2) | (tx >> 1)];
+            color_index = (color_index >> ((tx & 1) ? 4 : 0)) & 15;
+        }
+    }
+
+    return color_index;
+}
+
 static inline void gba_ppu_obj_put_pixel(gba_ppu_t* ppu,int x,uint16_t* palette,uint8_t color_index,uint8_t mode,uint8_t priority,bool mosaic){
 
     if(mode == gba_ppu_object_window_mode && color_index > 0){
@@ -428,6 +487,9 @@ static inline void gba_ppu_obj_put_pixel(gba_ppu_t* ppu,int x,uint16_t* palette,
 
 
 static void gba_ppu_render_sprites(gba_ppu_t* ppu){
+
+    if(!ppu->layer_enabled[gba_ppu_obj_layer] || !ppu->lcd_control.obj_enabled) return;
+
     // TODO: Como funciona a renderização com a forma proibida ?
     static const gba_ppu_obj_size_t obj_size[4][4] = {
         {  {8,8},  {16,8},  {8,16}, {8,8}},
@@ -443,12 +505,6 @@ static void gba_ppu_render_sprites(gba_ppu_t* ppu){
     gba_ppu_obj_at2_t at2 = {0};
 
     uint16_t* cram = (uint16_t*)(ppu->cram + 0x200);
-    
-    uint8_t* base_tile = ppu->vram + 0x10000;
-
-    bool bitmap = ppu->lcd_control.bg_mode >= 3;
-    
-    bool one_d = ppu->lcd_control.obj_vram_mapping;
 
     uint8_t mh = ppu->obj_mosaic_size.height + 1;
 
@@ -473,7 +529,7 @@ static void gba_ppu_render_sprites(gba_ppu_t* ppu){
         
         if(y_start >= bh) continue;
         
-        if(at0.mosaic && at0.mode != gba_ppu_object_window_mode && ppu->obj_mosaic_size.width){
+        if(at0.mosaic && at0.mode != gba_ppu_object_window_mode && ppu->obj_mosaic_size.height){
             y_start -= ppu->scanline % mh;
             if(y_start < 0){
                 y_start = 0;
@@ -493,7 +549,7 @@ static void gba_ppu_render_sprites(gba_ppu_t* ppu){
 
         uint8_t steps = at0.color_depth ? 2 : 1;
 
-        uint8_t cols = one_d ? (size.width >> 3) * steps : 32;
+        uint8_t tcols = (size.width >> 3) * steps;
         
         uint16_t* palette = cram + (at0.color_depth ? 0 : at2.palette_index << 4);
         
@@ -517,58 +573,22 @@ static void gba_ppu_render_sprites(gba_ppu_t* ppu){
 
                 if((uint32_t)u >= size.width || (uint32_t)v >= size.height) continue;
 
-                uint8_t tc = u >> 3;
-                uint8_t tx = u & 7;
-
-                uint8_t tr = v >> 3;
-                uint8_t ty = v & 7;
-
-                uint32_t tile_index = (at2.tile_index + (tr * cols) + (tc * steps)) & 0x3FF;
-
-                if(bitmap && tile_index < 512) continue;
-
-                uint8_t color_index = 0;
-
-                if(at0.color_depth){
-                    color_index = base_tile[(tile_index << 5) | (ty << 3) | tx];
-                }
-                else{
-                    color_index = base_tile[(tile_index << 5) | (ty << 2) | (tx >> 1)];
-                    color_index = (color_index >> ((tx & 1) ? 4 : 0)) & 15;
-                }
+                uint8_t color_index = gba_ppu_obj_color_index(ppu,at2.tile_index,u,v,tcols,at0.color_depth);
 
                 gba_ppu_obj_put_pixel(ppu,x,palette,color_index,at0.mode,at2.priority,at0.mosaic);
             }
         }
         else{
-            bool hf = gba_bit(at1.v,12);
-            bool vf = gba_bit(at1.v,13);
+            bool hf = emu_bit(at1.v,12);
+            bool vf = emu_bit(at1.v,13);
 
-            uint8_t y_offset = vf ? size.height - 1 - y_start : y_start;
-
-            uint8_t tr = y_offset >> 3;
-            uint8_t ty = y_offset & 7;
+            int32_t v = vf ? size.height - 1 - y_start : y_start;
 
             for(; x_start < x_end; ++x_start, ++x){
 
-                int x_offset = hf ? size.width - 1 - x_start : x_start;
+                int32_t u = hf ? size.width - 1 - x_start : x_start;
 
-                uint8_t tc = x_offset >> 3;
-                uint8_t tx = x_offset & 7;
-
-                uint32_t tile_index = (at2.tile_index + (tr * cols) + (tc * steps)) & 0x3FF;
-
-                if(bitmap && tile_index < 512) continue;
-
-                uint8_t color_index = 0;
-
-                if(at0.color_depth){
-                    color_index = base_tile[(tile_index << 5) | (ty << 3) | tx];
-                }
-                else{
-                    color_index = base_tile[(tile_index << 5) | (ty << 2) | (tx >> 1)];
-                    color_index = (color_index >> ((tx & 1) ? 4 : 0)) & 15;
-                }
+                uint8_t color_index = gba_ppu_obj_color_index(ppu,at2.tile_index,u,v,tcols,at0.color_depth);
 
                 gba_ppu_obj_put_pixel(ppu,x,palette,color_index,at0.mode,at2.priority,at0.mosaic);
             }
@@ -650,20 +670,15 @@ static void gba_ppu_build_window_mask(gba_ppu_t* ppu,uint8_t* mask){
 static void gba_ppu_merge_mode0(gba_ppu_t* ppu){
 
     for(int p = 0; p < 4; ++p){
-        if(ppu->lcd_control.obj_enabled){
-            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){4,p};
+
+        if(ppu->layer_enabled[gba_ppu_obj_layer] && ppu->lcd_control.obj_enabled){
+            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){gba_ppu_obj_layer,p};
         }
-        if(ppu->lcd_control.bg0_enabled && ppu->bg_control[0].priority == p){
-            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){0,p};
-        }
-        if(ppu->lcd_control.bg1_enabled && ppu->bg_control[1].priority == p){
-            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){1,p};
-        }
-        if(ppu->lcd_control.bg2_enabled && ppu->bg_control[2].priority == p){
-            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){2,p};
-        }
-        if(ppu->lcd_control.bg3_enabled && ppu->bg_control[3].priority == p){
-            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){3,p};
+
+        for(int b = 0; b < 4; ++b){
+            if(ppu->layer_enabled[b] && (ppu->lcd_control.v & (0x100 << b)) && ppu->bg_control[b].priority == p){
+                ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){b,p};
+            }
         }
     }
 }
@@ -671,42 +686,45 @@ static void gba_ppu_merge_mode0(gba_ppu_t* ppu){
 static void gba_ppu_merge_mode1(gba_ppu_t* ppu){
 
     for(int p = 0; p < 4; ++p){
-        if(ppu->lcd_control.obj_enabled){
-            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){4,p};
+
+        if(ppu->layer_enabled[gba_ppu_obj_layer] && ppu->lcd_control.obj_enabled){
+            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){gba_ppu_obj_layer,p};
         }
-        if(ppu->lcd_control.bg0_enabled && ppu->bg_control[0].priority == p){
-            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){0,p};
-        }
-        if(ppu->lcd_control.bg1_enabled && ppu->bg_control[1].priority == p){
-            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){1,p};
-        }
-        if(ppu->lcd_control.bg2_enabled && ppu->bg_control[2].priority == p){
-            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){2,p};
+
+        for(int b = 0; b < 3; ++b){
+            if(ppu->layer_enabled[b] && (ppu->lcd_control.v & (0x100 << b)) && ppu->bg_control[b].priority == p){
+                ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){b,p};
+            }
         }
     }
 }
 
 static void gba_ppu_merge_mode2(gba_ppu_t* ppu){
     for(int p = 0; p < 4; ++p){
-        if(ppu->lcd_control.obj_enabled){
-            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){4,p};
+        
+        if(ppu->layer_enabled[gba_ppu_obj_layer] && ppu->lcd_control.obj_enabled){
+            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){gba_ppu_obj_layer,p};
         }
-        if(ppu->lcd_control.bg2_enabled && ppu->bg_control[2].priority == p){
-            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){2,p};
+
+        if(ppu->layer_enabled[gba_ppu_bg2_layer] && ppu->lcd_control.bg2_enabled && ppu->bg_control[gba_ppu_bg2_layer].priority == p){
+            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){gba_ppu_bg2_layer,p};
         }
-        if(ppu->lcd_control.bg3_enabled && ppu->bg_control[3].priority == p){
-            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){3,p};
+
+        if(ppu->layer_enabled[gba_ppu_bg3_layer] && ppu->lcd_control.bg3_enabled && ppu->bg_control[gba_ppu_bg2_layer].priority == p){
+            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){gba_ppu_bg3_layer,p};
         }
     }
 }
 
 static void gba_ppu_merge_bitmap(gba_ppu_t* ppu){
     for(int p = 0; p < 4; ++p){
-        if(ppu->lcd_control.obj_enabled){
-            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){4,p};
+        
+        if(ppu->layer_enabled[gba_ppu_obj_layer] && ppu->lcd_control.obj_enabled){
+            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){gba_ppu_obj_layer,p};
         }
-        if(ppu->lcd_control.bg2_enabled && ppu->bg_control[2].priority == p){
-            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){2,p};
+
+        if(ppu->layer_enabled[gba_ppu_bg2_layer] && ppu->lcd_control.bg2_enabled && ppu->bg_control[gba_ppu_bg2_layer].priority == p){
+            ppu->merge_order[ppu->merge_order_count++] = (gba_ppu_merge_order_t){gba_ppu_bg2_layer,p};
         }
     }
 }
@@ -747,7 +765,7 @@ static void gba_ppu_merge_scanline(gba_ppu_t* ppu){
             uint16_t color = 0x8000;
             bool semi_transparent = false;
 
-            if(order->layer == 4){
+            if(order->layer == gba_ppu_obj_layer){
                 gba_ppu_obj_pixel_t* objpx = ppu->obj_scanline + x;
 
                 if(!objpx->opaque || objpx->priority != order->priority) continue;
@@ -776,26 +794,28 @@ static void gba_ppu_merge_scanline(gba_ppu_t* ppu){
             }
         }
 
-        if((*mask & 0x20)){
-            if(first_semi_transparent && (ppu->special_effect.v & (0x0100 << second_layer))){
-                first_color = gba_ppu_alpha_blending(ev,first_color,second_color);
-            }
-            else if(ppu->special_effect.v & (0x0001 << first_layer)){
-                switch(ppu->special_effect.mode){
-                    case gba_ppu_special_effect_none:
-                        break;
-                    case gba_ppu_special_effect_alpha_blending:
-                        if(found >= 1 && (ppu->special_effect.v & (0x0100 << second_layer))){
-                            first_color = gba_ppu_alpha_blending(ev,first_color,second_color);
-                        }
-                        break;
-                    case gba_ppu_special_effect_brightness:
-                        first_color = gba_ppu_brightness(ev,first_color);
-                        break;
-                    case gba_ppu_special_effect_darkeness:
-                        first_color = gba_ppu_darkness(ev,first_color);
-                        break;
-                }
+        // O pixel de um objeto semi-transparente:
+        // Ignora BLDCNT bit4 (OBJ First Target)
+        // Ignora BLDCNT bit6-7 (Color Special Effect)
+        // Ignora o bit5 da mascara janela referente ao efeito de cor
+        if(first_semi_transparent && (ppu->special_effect.v & (0x0100 << second_layer))){
+            first_color = gba_ppu_alpha_blending(ev,first_color,second_color);
+        }
+        else if((*mask & 0x20) && (ppu->special_effect.v & (0x0001 << first_layer))){
+            switch(ppu->special_effect.mode){
+                case gba_ppu_special_effect_none:
+                    break;
+                case gba_ppu_special_effect_alpha_blending:
+                    if(found >= 1 && (ppu->special_effect.v & (0x0100 << second_layer))){
+                        first_color = gba_ppu_alpha_blending(ev,first_color,second_color);
+                    }
+                    break;
+                case gba_ppu_special_effect_brightness:
+                    first_color = gba_ppu_brightness(ev,first_color);
+                    break;
+                case gba_ppu_special_effect_darkeness:
+                    first_color = gba_ppu_darkness(ev,first_color);
+                    break;
             }
         }
 
@@ -818,44 +838,43 @@ static void gba_ppu_render_scanline(gba_ppu_t* ppu){
         }
 
         return;
-
     }
 
     memset(ppu->obj_window,0x00,sizeof(ppu->obj_window));
 
-    if(ppu->lcd_control.obj_enabled) gba_ppu_render_sprites(ppu);
+    gba_ppu_render_sprites(ppu);
 
     ppu->merge_order_count = 0;
 
     switch(ppu->lcd_control.bg_mode){
         case 0:
-            if(ppu->lcd_control.bg0_enabled) gba_ppu_render_bg_text(ppu,0);
-            if(ppu->lcd_control.bg1_enabled) gba_ppu_render_bg_text(ppu,1);
-            if(ppu->lcd_control.bg2_enabled) gba_ppu_render_bg_text(ppu,2);
-            if(ppu->lcd_control.bg3_enabled) gba_ppu_render_bg_text(ppu,3);
+            gba_ppu_render_bg_text(ppu,gba_ppu_bg0_layer);
+            gba_ppu_render_bg_text(ppu,gba_ppu_bg1_layer);
+            gba_ppu_render_bg_text(ppu,gba_ppu_bg2_layer);
+            gba_ppu_render_bg_text(ppu,gba_ppu_bg3_layer);
             gba_ppu_merge_mode0(ppu);
             break;
         case 1:
-            if(ppu->lcd_control.bg0_enabled) gba_ppu_render_bg_text(ppu,0);
-            if(ppu->lcd_control.bg1_enabled) gba_ppu_render_bg_text(ppu,1);
-            if(ppu->lcd_control.bg2_enabled) gba_ppu_render_bg_affine(ppu,true);
+            gba_ppu_render_bg_text(ppu,gba_ppu_bg0_layer);
+            gba_ppu_render_bg_text(ppu,gba_ppu_bg1_layer);
+            gba_ppu_render_bg_affine(ppu,gba_ppu_bg2_layer);
             gba_ppu_merge_mode1(ppu);
             break;
         case 2:
-            if(ppu->lcd_control.bg2_enabled) gba_ppu_render_bg_affine(ppu,true);
-            if(ppu->lcd_control.bg3_enabled) gba_ppu_render_bg_affine(ppu,false);
+            gba_ppu_render_bg_affine(ppu,gba_ppu_bg2_layer);
+            gba_ppu_render_bg_affine(ppu,gba_ppu_bg3_layer);
             gba_ppu_merge_mode2(ppu);
             break;
         case 3:
-            if(ppu->lcd_control.bg2_enabled) gba_ppu_render_bg_bitmap3(ppu);
+            gba_ppu_render_bg_bitmap3(ppu);
             gba_ppu_merge_bitmap(ppu);
             break;
         case 4:
-            if(ppu->lcd_control.bg2_enabled) gba_ppu_render_bg_bitmap4(ppu);
+            gba_ppu_render_bg_bitmap4(ppu);
             gba_ppu_merge_bitmap(ppu);
             break;
         case 5:
-            if(ppu->lcd_control.bg2_enabled) gba_ppu_render_bg_bitmap5(ppu);
+            gba_ppu_render_bg_bitmap5(ppu);
             gba_ppu_merge_bitmap(ppu);
             break;
     }
@@ -915,7 +934,7 @@ void gba_ppu_hblank(gba_ppu_t* ppu){
     ppu->lcd_status.hblank_flag = true;
 
     if(ppu->lcd_status.hblank_irq_enabled){
-        gba_interrupt_request(ppu->gba,gba_interrupt_lcd_hblank_flag);
+        gba_interrupt_request(ppu->gba,gba_interrupt_lcd_hblank_flag,0);
     }
 
     if(ppu->scanline < gba_vblank_start_scanline){
@@ -949,7 +968,7 @@ void gba_ppu_end_scanline(gba_ppu_t* ppu){
         gba_ppu_reload_affine(ppu);
 
         if(ppu->lcd_status.vblank_irq_enabled){
-            gba_interrupt_request(ppu->gba,gba_interrupt_lcd_vblank_flag);
+            gba_interrupt_request(ppu->gba,gba_interrupt_lcd_vblank_flag,0);
         }
 
         ++ppu->frame_count;
@@ -957,8 +976,8 @@ void gba_ppu_end_scanline(gba_ppu_t* ppu){
         gba_keypad_update_status(&ppu->gba->keypad);
 
         gba_dma_trigger(&ppu->gba->dma,gba_dma_vblank_trigger);
-
-        gba_frame_timer_clock(&ppu->gba->frame_timer);
+        
+        frame_timer_clock(&ppu->gba->frame_timer);
 
         if(ppu->handlers != NULL){
             gba_ppu_handler_t* handler = ppu->handlers;
@@ -984,7 +1003,7 @@ void gba_ppu_end_scanline(gba_ppu_t* ppu){
         ppu->lcd_status.lyc_flag = true;
 
         if(ppu->lcd_status.lyc_irq_enabled){
-            gba_interrupt_request(ppu->gba,gba_interrupt_lcd_lyc_flag);
+            gba_interrupt_request(ppu->gba,gba_interrupt_lcd_lyc_flag,0);
         }
     }
     else{
@@ -997,14 +1016,12 @@ void gba_ppu_end_scanline(gba_ppu_t* ppu){
 
 
 static inline void gba_ppu_write_lcd_control_lsb(gba_ppu_t* ppu,uint8_t value){
-    gba_ppu_lcd_control_t* control = &ppu->lcd_control;
-    control->bg_mode = value & 0x07;
-    control->frame_select = (value & 0x10) != 0x00;
-    control->hblank_interval_free = (value & 0x20) != 0x00;
-    control->obj_vram_mapping = (value & 0x40) != 0x00;
 
+    gba_ppu_lcd_control_t* control = &ppu->lcd_control;
+    
     bool old_forced_blank = control->forced_blank;
-    control->forced_blank = (value & 0x80) != 0x00;
+
+    control->b[0] = value & 0xF7;
 
     if(!old_forced_blank && control->forced_blank && ppu->scanline < gba_vblank_start_scanline){
         ppu->forced_blank_cycles = 2;
@@ -1012,41 +1029,15 @@ static inline void gba_ppu_write_lcd_control_lsb(gba_ppu_t* ppu,uint8_t value){
 }
 
 static inline uint8_t gba_ppu_read_lcd_control_lsb(gba_ppu_t* ppu){
-    gba_ppu_lcd_control_t* control = &ppu->lcd_control;
-    return (
-        (control->bg_mode & 0x07) |
-        // TODO: CGB mode
-        (control->frame_select ? 0x10 : 0x00) |
-        (control->hblank_interval_free ? 0x20 : 0x00) |
-        (control->obj_vram_mapping ? 0x40 : 0x00) |
-        (control->forced_blank ? 0x80 : 0x00)
-    );
+    return ppu->lcd_control.b[0] & 0xF7;
 }
 
 static inline void gba_ppu_write_lcd_control_msb(gba_ppu_t* ppu,uint8_t value){
-    gba_ppu_lcd_control_t* control = &ppu->lcd_control;
-    control->bg0_enabled = (value & 0x01) != 0x00;
-    control->bg1_enabled = (value & 0x02) != 0x00;
-    control->bg2_enabled = (value & 0x04) != 0x00;
-    control->bg3_enabled = (value & 0x08) != 0x00;
-    control->obj_enabled = (value & 0x10) != 0x00;
-    control->window0_enabled = (value & 0x20) != 0x00;
-    control->window1_enabled = (value & 0x40) != 0x00;
-    control->obj_window_enabled = (value & 0x80) != 0x00;
+    ppu->lcd_control.b[1] = value;
 }
 
 static inline uint8_t gba_ppu_read_lcd_control_msb(gba_ppu_t* ppu){
-    gba_ppu_lcd_control_t* control = &ppu->lcd_control;
-    return (
-        (control->bg0_enabled ? 0x01 : 0x00) |
-        (control->bg1_enabled ? 0x02 : 0x00) |
-        (control->bg2_enabled ? 0x04 : 0x00) |
-        (control->bg3_enabled ? 0x08 : 0x00) |
-        (control->obj_enabled ? 0x10 : 0x00) |
-        (control->window0_enabled ? 0x20 : 0x00) |
-        (control->window1_enabled ? 0x40 : 0x00) |
-        (control->obj_window_enabled ? 0x80 : 0x00)
-    );
+    return ppu->lcd_control.b[1];
 }
 
 
@@ -1505,9 +1496,9 @@ gba_word_t gba_ppu_read_vram_word(gba_ppu_t* ppu,uint32_t address){
 
 
 void gba_ppu_write_oam_byte(gba_ppu_t* ppu,uint8_t value,uint32_t address){
-    gba_unused(ppu);
-    gba_unused(value);
-    gba_unused(address);
+    emu_unused(ppu);
+    emu_unused(value);
+    emu_unused(address);
 
     // 8-bit writes to OAM are ignored
 }
@@ -1549,7 +1540,7 @@ gba_word_t gba_ppu_read_oam(gba_ppu_t* ppu,uint32_t address){
 
 void gba_ppu_reset(gba_ppu_t* ppu){
 
-    memset(&ppu->lcd_control,0x00,sizeof(ppu->lcd_control));
+    ppu->lcd_control.v = 0x00;
 
     ppu->green_swap = false;
 
@@ -1598,5 +1589,5 @@ void gba_ppu_reset(gba_ppu_t* ppu){
     ppu->scanline = 225;
     ppu->lcd_status.vblank_flag = true;
     ppu->lcd_status.hblank_flag = true;
-    gba_schedule_add(ppu->gba,gba_event_ppu_end_scanline,ppu->gba->cycle + 1007);
+    gba_schedule_add(ppu->gba,gba_event_ppu_end_scanline,ppu->gba->cycle + 225);
 }

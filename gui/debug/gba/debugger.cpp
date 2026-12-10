@@ -498,7 +498,6 @@ void gba_debugger_t::render(){
 
             ImGui::Checkbox("Use Lower Case",&use_lower_case);
 
-            /*
             gba_prefetch_t* prefetch = &gba->prefetch;
             ImGui::Text("Head: %08X",prefetch->head);
             ImGui::Text("Tail: %08X",prefetch->tail);
@@ -508,7 +507,6 @@ void gba_debugger_t::render(){
             ImGui::Text("Sequential: %d",prefetch->sequential);
             ImGui::Text("Countdown: %d",prefetch->countdown);
             ImGui::Text("N: %d S: %d",gba->memory.waitstate_control.ws0_first_access,gba->memory.waitstate_control.ws0_second_access);
-           */
 
             ImGui::EndTable();
         }

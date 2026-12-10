@@ -4,11 +4,13 @@ gba_t* gba_new(){
     gba_t* gba = malloc(sizeof(gba_t));
 
     if(!gba){
-        gba_printf_errno(malloc);
+        emu_printf_errno(malloc);
         return NULL;
     }
 
     memset(gba,0x00,sizeof(gba_t));
+
+    gba->speed = 1.0f;
 
     gba_cpu_init(&gba->cpu,gba);
     gba_ppu_init(&gba->ppu,gba);
@@ -25,7 +27,7 @@ gba_t* gba_new(){
     gba_boot_init(&gba->boot,gba);
     gba_schedule_init(&gba->schedule,gba);
 
-    gba_frame_timer_init(&gba->frame_timer);
+    frame_timer_init(&gba->frame_timer);
     gba_breakpoint_manager_init(&gba->breakpoint_manager,gba);
 
     return gba;
@@ -37,7 +39,7 @@ bool gba_insert_cartridge(gba_t* gba,const char* path){
     uint8_t* data = NULL;
     size_t length = 0;
 
-    if(!gba_load_file(path,(void**)&data,&length)){
+    if(!load_file(path,(void**)&data,&length)){
         gba_remove_cartridge(gba);
         return false;
     }
@@ -57,7 +59,7 @@ bool gba_insert_cartridge_from_memory(gba_t* gba,uint8_t* rom,size_t length){
     gba_reset(gba);
 
     if(!gba->paused){
-        gba_frame_timer_start(&gba->frame_timer);
+        frame_timer_start(&gba->frame_timer);
     }
 
     return true;
@@ -69,7 +71,16 @@ void gba_remove_cartridge(gba_t* gba){
 
     gba->cartridge_inserted = false;
 
-    gba_frame_timer_stop(&gba->frame_timer);
+    frame_timer_stop(&gba->frame_timer);
+}
+
+
+void gba_set_speed(gba_t* gba,float new_speed){
+    if(new_speed == gba->speed || new_speed < gba_speed_min || new_speed > gba_speed_max) return;
+
+    gba->speed = new_speed;
+    
+    gba_apu_update_rates(&gba->apu);
 }
 
 
@@ -80,13 +91,13 @@ void gba_pause(gba_t* gba,bool paused){
 
     if(gba->paused){
         // TODO: Sync events
-        gba_frame_timer_stop(&gba->frame_timer);
+        frame_timer_stop(&gba->frame_timer);
     }
     else{
         if(gba->breakpoint_manager.enabled){
             gba->breakpoint_manager.last_check_address = gba->cpu.pipeline.execute.address;
         }
-        gba_frame_timer_start(&gba->frame_timer);
+        frame_timer_start(&gba->frame_timer);
     }
 }
 
@@ -145,7 +156,7 @@ void gba_reset(gba_t* gba){
 
     gba_cpu_reset(&gba->cpu);
     gba_ppu_reset(&gba->ppu);
-    gba_apu_reset(&gba->apu);
+    gba_apu_reset(&gba->apu,true);
 
     gba_interrupt_reset(&gba->interrupt);
     gba_timer_reset(&gba->timer);
@@ -165,5 +176,8 @@ void gba_reset(gba_t* gba){
 
 void gba_delete(gba_t* gba){
     gba_remove_cartridge(gba);
+    
+    gba_apu_free(&gba->apu);
+
     free(gba);
 }

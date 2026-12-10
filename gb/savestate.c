@@ -8,7 +8,7 @@ bool gb_savestate_serialize(gb_t* gb,const char* filename){
     FILE* file = fopen(filename,"wb");
 
     if(!file){
-        gb_printf_errno(fopen);
+        emu_printf_errno(fopen);
         return false;
     }
 
@@ -20,7 +20,7 @@ bool gb_savestate_serialize(gb_t* gb,const char* filename){
     gb_snapshot_t* snapshot = (gb_snapshot_t*)malloc(snapshot_length);
     
     if(!snapshot){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         goto fail;
     }
 
@@ -31,20 +31,20 @@ bool gb_savestate_serialize(gb_t* gb,const char* filename){
     snapshot_cbuff = (uint8_t*)malloc(snapshot_cbuff_size);
 
     if(!snapshot_cbuff){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         goto fail;
     }
     
     size_t snapshot_compress_result = ZSTD_compress(snapshot_cbuff,snapshot_cbuff_size,snapshot,snapshot_length,gb_savestate_zstd_compress_level);
 
     if(ZSTD_isError(snapshot_compress_result)){
-        gb_printf_error("ZSTD_compress failed");
+        emu_printf_error("ZSTD_compress failed");
         goto fail;
     }
 
     gb_snapshot_header_t snapshot_header = {0};
     memcpy(snapshot_header.magic,gb_snapshot_header_magic,4);
-    snapshot_header.decompressed_crc32 = gb_crc32((uint8_t*)snapshot,snapshot_length);
+    snapshot_header.decompressed_crc32 = crc32((uint8_t*)snapshot,snapshot_length);
     snapshot_header.compressed_size = snapshot_compress_result;
 
     size_t screen_cbuff_size = ZSTD_compressBound(gb_screen_length);
@@ -52,14 +52,14 @@ bool gb_savestate_serialize(gb_t* gb,const char* filename){
     screen_cbuff = (uint8_t*)malloc(screen_cbuff_size);
 
     if(!screen_cbuff){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         goto fail;
     }
 
     size_t screen_compress_result = ZSTD_compress(screen_cbuff,screen_cbuff_size,gb_ppu_get_screen_buffer(gb),gb_screen_length,gb_savestate_zstd_compress_level);
 
     if(ZSTD_isError(screen_compress_result)){
-        gb_printf_error("ZSTD_compress failed");
+        emu_printf_error("ZSTD_compress failed");
         goto fail;
     }
 
@@ -112,7 +112,7 @@ bool gb_savestate_deserialize(gb_t* gb,const char* filename){
     FILE* file = fopen(filename,"rb");
 
     if(!file){
-        gb_printf_errno(fopen);
+        emu_printf_errno(fopen);
         return false;
     }
 
@@ -150,7 +150,7 @@ bool gb_savestate_deserialize(gb_t* gb,const char* filename){
     snapshot_cbuff = (uint8_t*)malloc(snapshot_header.compressed_size);
 
     if(!snapshot_cbuff){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         goto fail;
     }
 
@@ -159,21 +159,21 @@ bool gb_savestate_deserialize(gb_t* gb,const char* filename){
     size_t dsize = ZSTD_getFrameContentSize(snapshot_cbuff,snapshot_header.compressed_size);
 
     if(dsize == ZSTD_CONTENTSIZE_UNKNOWN || dsize == ZSTD_CONTENTSIZE_ERROR){
-        gb_printf_error("ZSTD_getFrameContentSize failed");
+        emu_printf_error("ZSTD_getFrameContentSize failed");
         goto fail;
     }
 
     snapshot_dbuff = (uint8_t*)malloc(dsize);
 
     if(!snapshot_dbuff){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         goto fail;
     }
 
     size_t snapshot_decompress_result = ZSTD_decompress(snapshot_dbuff,dsize,snapshot_cbuff,snapshot_header.compressed_size);
 
     if(ZSTD_isError(snapshot_decompress_result)){
-        gb_printf_error("ZSTD_decompress failed");
+        emu_printf_error("ZSTD_decompress failed");
         goto fail;
     }
 
@@ -181,7 +181,7 @@ bool gb_savestate_deserialize(gb_t* gb,const char* filename){
 
     if(snapshot_length != snapshot_decompress_result) goto fail;
 
-    if(gb_crc32(snapshot_dbuff,snapshot_decompress_result) != snapshot_header.decompressed_crc32) goto fail;
+    if(crc32(snapshot_dbuff,snapshot_decompress_result) != snapshot_header.decompressed_crc32) goto fail;
 
     gb_snapshot_t* snapshot = (gb_snapshot_t*)snapshot_dbuff;
 
@@ -230,7 +230,7 @@ bool gb_savestate_get_info(const char* filename,gb_savestate_info_t* info){
     FILE* file = fopen(filename,"rb");
 
     if(!file){
-        gb_printf_errno(fopen);
+        emu_printf_errno(fopen);
         return false;
     }
 
@@ -263,7 +263,7 @@ bool gb_savestate_get_info(const char* filename,gb_savestate_info_t* info){
     screen_cbuff = (uint8_t*)malloc(screen_header.compressed_size);
 
     if(!screen_cbuff){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         goto fail;
     }
 

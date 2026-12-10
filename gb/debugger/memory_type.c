@@ -289,7 +289,7 @@ void gb_memory_type_import(gb_t* gb,uint8_t memory_type,const char* path){
     uint8_t* data = NULL;
     size_t len = 0;
 
-    if(!gb_load_file(path,(void**)&data,&len)) return;
+    if(!load_file(path,(void**)&data,&len)) return;
 
     gb_memory_type_write(gb,memory_type,0,data,len);
 
@@ -304,7 +304,7 @@ void gb_memory_type_export(gb_t* gb,uint8_t memory_type,const char* path){
             FILE* file = fopen(path,"wb");
             
             if(!file){
-                gb_printf_errno(fopen);
+                emu_printf_errno(fopen);
                 return;
             }
 
@@ -334,27 +334,27 @@ void gb_memory_type_export(gb_t* gb,uint8_t memory_type,const char* path){
             break;
         }
         case gb_memory_rom_type:{
-            gb_save_file(path,gb->cartridge.rom,gb->cartridge.rom_length);
+            save_file(path,gb->cartridge.rom,gb->cartridge.rom_length);
             break;
         }
         case gb_memory_vram_type:{
-            gb_save_file(path,gb->ppu.state.vram,gb_vram_length);
+            save_file(path,gb->ppu.state.vram,gb_vram_length);
             break;
         }
         case gb_memory_ram_type:{
-            gb_save_file(path,gb->cartridge.ram,gb->cartridge.ram_length);
+            save_file(path,gb->cartridge.ram,gb->cartridge.ram_length);
             break;
         }
         case gb_memory_wram_type:{
-            gb_save_file(path,gb->memory.state.wram,gb_wram_length);
+            save_file(path,gb->memory.state.wram,gb_wram_length);
             break;
         }
         case gb_memory_oam_type:{
-            gb_save_file(path,gb->ppu.state.oam,gb_oam_length);
+            save_file(path,gb->ppu.state.oam,gb_oam_length);
             break;
         }
         case gb_memory_hram_type:{
-            gb_save_file(path,gb->memory.state.hram,gb_hram_length);
+            save_file(path,gb->memory.state.hram,gb_hram_length);
             break;
         }
     }

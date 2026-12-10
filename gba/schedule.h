@@ -3,8 +3,12 @@
 #include "utils.h"
 
 typedef enum _gba_event_id_t {
+
     gba_event_ppu_hblank,
     gba_event_ppu_end_scanline,
+    
+    gba_event_apu_frame_sequencer,
+    gba_event_apu_sample,
     
     gba_event_dma0_pending,
     gba_event_dma1_pending,
@@ -33,6 +37,7 @@ typedef enum _gba_event_id_t {
     gba_event_timer2_write_control,
     gba_event_timer3_write_control,
 
+    gba_event_interrupt_update_flag,
     gba_event_interrupt_update_register,
     gba_event_interrupt_update_pending_irq,
     gba_event_interrupt_update_irq_line,

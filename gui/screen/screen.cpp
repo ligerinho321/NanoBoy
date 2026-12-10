@@ -6,6 +6,8 @@ void screen_t::init(nanoboy_t* _nanoboy){
 
     floating_max_size.x = FLT_MAX;
     floating_max_size.y = FLT_MAX;
+
+    load_default();
 }
 
 
@@ -30,16 +32,27 @@ void screen_t::update_console(){
     switch(nanoboy->console->type()){
         case console_gb:{
             gb_t* gb = (gb_t*)nanoboy->console->data();
-            gb->ppu.background_disabled = gb_layer.background_disabled;
-            gb->ppu.objects_disabled = gb_layer.objects_disabled;
+            memcpy(gb->ppu.layer_enabled,gb_layer_enabled,sizeof(gb->ppu.layer_enabled));
             break;
         }
         case console_gba:{
+            gba_t* gba = (gba_t*)nanoboy->console->data();
+            memcpy(gba->ppu.layer_enabled,gba_layer_enabled,sizeof(gba->ppu.layer_enabled));
             break;
         }
     }
 }
 
+
+void screen_t::load_default(){
+    _floating = false;
+    aspect_ratio = true;
+    interger_scale = true;
+    interframe_blending = false;
+    bilinear_filtering = false;
+    memset(gb_layer_enabled,true,sizeof(gb_layer_enabled));
+    memset(gba_layer_enabled,true,sizeof(gba_layer_enabled));
+}
 
 void screen_t::save(cJSON* settings_object){
 
@@ -65,11 +78,18 @@ void screen_t::save(cJSON* settings_object){
     cJSON* gb_layer_object = cJSON_CreateObject();
     cJSON_AddItemToObjectCS(screen_object,"GB Layer",gb_layer_object);
 
-    cJSON* disable_background_bool = cJSON_CreateBool(gb_layer.background_disabled);
-    cJSON_AddItemToObjectCS(gb_layer_object,"Disable Background",disable_background_bool);
+    for(int i = 0; i < gb_ppu_layer_count; ++i){
+        cJSON* layer_bool = cJSON_CreateBool(gb_layer_enabled[i]);
+        cJSON_AddItemToObjectCS(gb_layer_object,gb_ppu_layer_names[i],layer_bool);
+    }
 
-    cJSON* disable_objects_bool = cJSON_CreateBool(gb_layer.objects_disabled);
-    cJSON_AddItemToObjectCS(gb_layer_object,"Disable Objects",disable_objects_bool);
+    cJSON* gba_layer_object = cJSON_CreateObject();
+    cJSON_AddItemToObjectCS(screen_object,"GBA Layer",gba_layer_object);
+
+    for(int i = 0; i < gba_ppu_layer_count; ++i){
+        cJSON* layer_bool = cJSON_CreateBool(gba_layer_enabled[i]);
+        cJSON_AddItemToObjectCS(gba_layer_object,gba_ppu_layer_names[i],layer_bool);
+    }
 }
 
 void screen_t::load(cJSON* settings_object){
@@ -111,18 +131,25 @@ void screen_t::load(cJSON* settings_object){
     cJSON* gb_layer_object = cJSON_GetObjectItemCaseSensitive(screen_object,"GB Layer");
 
     if(cJSON_IsObject(gb_layer_object)){
-        cJSON* disable_background_bool = cJSON_GetObjectItemCaseSensitive(gb_layer_object,"Disable Background");
-
-        if(cJSON_IsBool(disable_background_bool)){
-            gb_layer.background_disabled = cJSON_IsTrue(disable_background_bool);
-        }
-
-        cJSON* disable_objects_bool = cJSON_GetObjectItemCaseSensitive(gb_layer_object,"Disable Objects");
-        
-        if(cJSON_IsBool(disable_objects_bool)){
-            gb_layer.objects_disabled = cJSON_IsTrue(disable_objects_bool);
+        for(int i = 0; i < gb_ppu_layer_count; ++i){
+            cJSON* layer_bool = cJSON_GetObjectItemCaseSensitive(gb_layer_object,gb_ppu_layer_names[i]);
+            if(cJSON_IsBool(layer_bool)){
+                gb_layer_enabled[i] = cJSON_IsTrue(layer_bool);
+            }
         }
     }
+
+    cJSON* gba_layer_object = cJSON_GetObjectItemCaseSensitive(screen_object,"GBA Layer");
+
+    if(cJSON_IsObject(gba_layer_object)){
+        for(int i = 0; i < gba_ppu_layer_count; ++i){
+            cJSON* layer_bool = cJSON_GetObjectItemCaseSensitive(gba_layer_object,gba_ppu_layer_names[i]);
+            if(cJSON_IsBool(layer_bool)){
+                gba_layer_enabled[i] = cJSON_IsTrue(layer_bool);
+            }
+        }
+    }
+
 
     update_embedded_size();
 
@@ -177,7 +204,7 @@ void screen_t::update_embedded_size(){
         float ratio_scale_x = (float)width / base_width;
         float ratio_scale_y = (float)height / base_height;
 
-        float ratio_scale = gb_min(ratio_scale_x,ratio_scale_y);
+        float ratio_scale = emu_min(ratio_scale_x,ratio_scale_y);
 
         width = base_width * ratio_scale;
         height = base_height * ratio_scale;
@@ -248,25 +275,6 @@ void screen_t::toggle_interframe_blending(){
 
 void screen_t::toggle_bilinear_filtering(){
     set_bilinear_filtering(!bilinear_filtering);
-}
-
-
-void screen_t::toggle_disable_gb_background(){
-    gb_layer.background_disabled = !gb_layer.background_disabled;
-
-    if(nanoboy->console != nullptr && nanoboy->console->type() == console_gb){
-        gb_t* gb = (gb_t*)nanoboy->console->data();
-        gb->ppu.background_disabled = gb_layer.background_disabled;
-    }
-}
-
-void screen_t::toggle_disable_gb_objects(){
-    gb_layer.objects_disabled = !gb_layer.objects_disabled;
-
-    if(nanoboy->console != nullptr && nanoboy->console->type() == console_gb){
-        gb_t* gb = (gb_t*)nanoboy->console->data();
-        gb->ppu.objects_disabled = !gb->ppu.objects_disabled;
-    }
 }
 
 
@@ -377,16 +385,23 @@ void screen_t::render_menu_bar(){
 
         switch(nanoboy->console->type()){
             case console_gb:{
-                if(ImGui::MenuItem("Disable Background",nullptr,gb_layer.background_disabled)){
-                    toggle_disable_gb_background();
-                }
-
-                if(ImGui::MenuItem("Disable Objects",nullptr,gb_layer.objects_disabled)){
-                    toggle_disable_gb_objects();
+                gb_t* gb = (gb_t*)nanoboy->console->data();
+                for(int i = 0; i < gb_ppu_layer_count; ++i){
+                    if(ImGui::MenuItem(gb_ppu_layer_names[i],nullptr,gb_layer_enabled[i])){
+                        gb_layer_enabled[i] = !gb_layer_enabled[i];
+                        gb->ppu.layer_enabled[i] = gb_layer_enabled[i];
+                    }
                 }
                 break;
             }
             case console_gba:{
+                gba_t* gba = (gba_t*)nanoboy->console->data();
+                for(int i = 0; i < gba_ppu_layer_count; ++i){
+                    if(ImGui::MenuItem(gba_ppu_layer_names[i],nullptr,gba_layer_enabled[i])){
+                        gba_layer_enabled[i] = !gba_layer_enabled[i];
+                        gba->ppu.layer_enabled[i] = gba_layer_enabled[i];
+                    }
+                }
                 break;
             }
         }
@@ -416,7 +431,7 @@ void screen_t::render_floating(){
                 float ratio_scale_x = evail_size.x / base_width;
                 float ratio_scale_y = evail_size.y / base_height;
 
-                float ratio_scale = gb_min(ratio_scale_x,ratio_scale_y);
+                float ratio_scale = emu_min(ratio_scale_x,ratio_scale_y);
 
                 floating_size.x = base_width * ratio_scale;
                 floating_size.y = base_height * ratio_scale;

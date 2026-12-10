@@ -8,7 +8,7 @@ bool gb_mbc1_init(gb_cartridge_t* cartridge,uint8_t flags){
     gb_mbc1_t* mbc1 = (gb_mbc1_t*)malloc(sizeof(gb_mbc1_t));
 
     if(!mbc1){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         return false;
     }
 
@@ -105,7 +105,7 @@ void gb_mbc1_write_register_0(void* data,uint8_t value,uint16_t address){
     }
     //0x2000-0x3FFF
     else{
-        mbc1->bank_0 = gb_max(0x01,value & 0x1F);
+        mbc1->bank_0 = emu_max(0x01,value & 0x1F);
         gb_mbc1_update_mapping(cartridge);
     }
 }

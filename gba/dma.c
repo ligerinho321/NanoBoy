@@ -1,8 +1,8 @@
 #include "dma.h"
 #include "gba.h"
 
-
 #define gba_dma_address_in_rom(address) (address >= 0x08000000 && address < 0x0E000000)
+
 
 void gba_dma_init(gba_dma_t* dma,gba_t* gba){
     dma->gba = gba;
@@ -13,7 +13,14 @@ void gba_dma_trigger_channel(gba_dma_t* dma,uint8_t index,uint8_t trigger){
     gba_dma_channel_t* channel = dma->channel + index;
 
     if(channel->control.enabled && channel->control.trigger == trigger){
-        gba_schedule_add(dma->gba,gba_event_dma0_pending + index,dma->gba->cycle + 2);
+
+        uint8_t delay = 2;
+
+        if(trigger == gba_dma_special_trigger && (index == 1 || index == 2)){
+            delay = 3;
+        }
+
+        gba_schedule_add(dma->gba,gba_event_dma0_pending + index,dma->gba->cycle + delay);
     }
 }
 
@@ -72,15 +79,19 @@ void gba_dma_execute_channel(gba_dma_t* dma,uint8_t index){
     gba_dma_control_t* control = &channel->control;
 
     uint32_t count = channel->latch_count;
+    bool word = control->word;
+    uint8_t dst_addressing = control->dst;
 
-    if(!count){
+    if(control->trigger == gba_dma_fifo_trigger && (index == 1 || index == 2)){
+        count = 4;
+        word = true;
+        dst_addressing = gba_dma_fixed_addressing;
+    }
+    else if(!count){
         count = (index == 3) ? 0x10000 : 0x4000;
     }
 
-    uint32_t src_address_mask = (index == 0) ? 0x07FFFFFF : 0x0FFFFFFF;
-    uint32_t dst_address_mask = (index == 3) ? 0x0FFFFFFF : 0x07FFFFFF;
-
-    uint32_t width = control->word ? 4 : 2;
+    uint32_t width = word ? 4 : 2;
 
     uint32_t boundary = 0x20000 - width;
 
@@ -94,14 +105,14 @@ void gba_dma_execute_channel(gba_dma_t* dma,uint8_t index){
         case gba_dma_prohibited_addressing: src_offset *= 0;  break;
     }
 
-    switch(control->dst){
+    switch(dst_addressing){
         case gba_dma_increment_addressing:        dst_offset *= 1;  break;
         case gba_dma_decrement_addressing:        dst_offset *= -1; break;
         case gba_dma_fixed_addressing:            dst_offset *= 0;  break;
         case gba_dma_increment_reload_addressing: dst_offset *= 1;  break;
     }
-    
-    if(channel->control.word){
+
+    if(word){
         channel->latch_src_address &= ~0x03;
         channel->latch_dst_address &= ~0x03;
     }
@@ -109,6 +120,9 @@ void gba_dma_execute_channel(gba_dma_t* dma,uint8_t index){
         channel->latch_src_address &= ~0x01;
         channel->latch_dst_address &= ~0x01;
     }
+
+    uint32_t src_address_mask = (index == 0) ? 0x07FFFFFF : 0x0FFFFFFF;
+    uint32_t dst_address_mask = (index == 3) ? 0x0FFFFFFF : 0x07FFFFFF;
 
     uint8_t src_access = gba_dma_access | gba_nonsequential_access;
     uint8_t dst_access = gba_dma_access | gba_nonsequential_access;
@@ -159,7 +173,7 @@ void gba_dma_execute_channel(gba_dma_t* dma,uint8_t index){
         uint32_t value = 0x00;
 
         if(src_address >= 0x02000000){
-            if(control->word){
+            if(word){
                 value = gba_memory_read_word(memory,src_address,src_access);
                 channel->bus = value;
             }
@@ -170,7 +184,7 @@ void gba_dma_execute_channel(gba_dma_t* dma,uint8_t index){
         }
         else{
             gba_memory_access(memory,1);
-            if(control->word){
+            if(word){
                 value = channel->bus;
             }
             else{
@@ -178,7 +192,7 @@ void gba_dma_execute_channel(gba_dma_t* dma,uint8_t index){
             }
         }
 
-        if(control->word){
+        if(word){
             gba_memory_write_word(memory,value,dst_address,dst_access);
         }
         else{
@@ -243,7 +257,7 @@ void gba_dma_execute_channel(gba_dma_t* dma,uint8_t index){
     }
 
     if(channel->control.irq_enabled){
-        gba_interrupt_request(dma->gba,gba_interrupt_dma0_flag << index);
+        gba_interrupt_request(dma->gba,gba_interrupt_dma0_flag << index,1);
     }
 
     // Após a transferencia a proxima busca por opcode deve ser N-Sequential (force-nseq-access.gba)

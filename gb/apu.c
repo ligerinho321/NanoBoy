@@ -109,7 +109,7 @@ void gb_apu_init(gb_apu_t* apu,gb_t* gb){
 
     gb_apu_update_rates(apu);
 
-    gb_ring_buffer_init(&apu->ring_buffer,gb_ring_buffer_size);
+    ring_buffer_init(&apu->ring_buffer,gb_ring_buffer_size);
 
     apu->square1.apu = apu;
     apu->square1.has_sweep = true;
@@ -177,13 +177,13 @@ void gb_apu_init(gb_apu_t* apu,gb_t* gb){
 
 
 void gb_apu_add_handler(gb_t* gb,gb_apu_handler_t* handler){
-    gb_list_add_element(gb->apu.handlers,handler,gb_apu_handler_t);
+    emu_list_add_element(gb->apu.handlers,handler,gb_apu_handler_t);
 }
 
 void gb_apu_remove_handler(gb_t* gb,gb_apu_handler_t* handler){
     gb_apu_t* apu = &gb->apu;
 
-    gb_list_remove_element(apu->handlers,handler,gb_apu_handler_t);
+    emu_list_remove_element(apu->handlers,handler,gb_apu_handler_t);
 
     if(!apu->handlers){
         gb_channel_frame_reset(&apu->square1_frame);
@@ -296,18 +296,20 @@ void gb_apu_frame_end(gb_apu_t* apu){
 
     size_t len = apu->mixer_frame.samples_count * gb_audio_bytes_per_sample;
     
-    while(gb_ring_buffer_writeable(&apu->ring_buffer) < len){
 #ifdef _WIN32
+    while(ring_buffer_writeable(&apu->ring_buffer) < len){
         Sleep(1);
-#else
-        struct timespec ts;
-        ts.tv_sec = 0;
-        ts.tv_nsec = 1000000;
-        nanosleep(&ts,NULL);
-#endif
     }
+#else
+    struct timespec ts;
+    ts.tv_sec = 0;
+    ts.tv_nsec = 1000000;
+    while(ring_buffer_writeable(&apu->ring_buffer) < len){
+        nanosleep(&ts,NULL);
+    }
+#endif
 
-    gb_ring_buffer_write(&apu->ring_buffer,(uint8_t*)apu->mixer_frame.samples,len);
+    ring_buffer_write(&apu->ring_buffer,(uint8_t*)apu->mixer_frame.samples,len);
 }
 
 
@@ -1406,7 +1408,7 @@ uint8_t gb_pcm12_peek_register(gb_t* gb){
 }
 
 uint8_t gb_pcm12_read_register(void* data,uint16_t address){
-    gb_unused(address);
+    emu_unused(address);
     gb_apu_t* apu = (gb_apu_t*)data;
     return gb_pcm12_read_register_internal(apu);
 }
@@ -1422,7 +1424,7 @@ uint8_t gb_pcm34_peek_register(gb_t* gb){
 }
 
 uint8_t gb_pcm34_read_register(void* data,uint16_t address){
-    gb_unused(address);
+    emu_unused(address);
     gb_apu_t* apu = (gb_apu_t*)data;
     return gb_pcm34_read_register_internal(apu);
 }
@@ -1456,7 +1458,7 @@ void gb_apu_reset(gb_apu_t* apu,bool hardware){
 
         gb_mixer_frame_reset(&apu->mixer_frame);
 
-        gb_ring_buffer_clear(&apu->ring_buffer);
+        ring_buffer_clear(&apu->ring_buffer);
 
         state->skip_first_frame_sequence_event = false;
         
@@ -1540,7 +1542,7 @@ void gb_apu_free(gb_apu_t* apu){
     blip_delete(apu->mixer_frame.blip_left);
     blip_delete(apu->mixer_frame.blip_right);
 
-    gb_ring_buffer_free(&apu->ring_buffer);
+    ring_buffer_free(&apu->ring_buffer);
 }
 
 
@@ -1570,5 +1572,5 @@ void gb_apu_load_state(gb_apu_t* apu,gb_snapshot_t* snapshot){
 
     gb_mixer_frame_reset(&apu->mixer_frame);
 
-    gb_ring_buffer_clear(&apu->ring_buffer);
+    ring_buffer_clear(&apu->ring_buffer);
 }

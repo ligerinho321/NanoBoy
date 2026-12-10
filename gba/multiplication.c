@@ -35,7 +35,7 @@ typedef struct _gba_adder_output_t {
 
 
 static inline uint64_t gba_sign_extend(uint64_t value,uint8_t from_size,uint8_t to_size){
-    if(gba_bit(value, from_size - 1)){
+    if(emu_bit(value, from_size - 1)){
         uint64_t size = to_size - from_size;
         uint64_t mask = ((1ull << size) - 1) << from_size;
         value |= mask;
@@ -97,10 +97,10 @@ static inline gba_csa_t gba_perform_csa_array(gba_csa_t csa_output,uint64_t mult
         result.output >>= 2;
         result.carry >>= 2;
 
-        uint64_t magic = gba_bit(*acc_shift_register,0) + !gba_bit(csa_output.carry,32) + !gba_bit(addend.output,33);
+        uint64_t magic = emu_bit(*acc_shift_register,0) + !emu_bit(csa_output.carry,32) + !emu_bit(addend.output,33);
         
         result.output |= magic << 31;
-        result.carry |= (uint64_t)!gba_bit(*acc_shift_register,1) << 32;
+        result.carry |= (uint64_t)!emu_bit(*acc_shift_register,1) << 32;
 
         *acc_shift_register >>= 2;
 
@@ -151,7 +151,7 @@ gba_multi_output_t gba_multi_perform(uint64_t multiplicand,uint64_t multiplier,u
 
     uint8_t interations = 0;
     
-    uint64_t extended_bits = gba_bit(multiplier,33) ? 0x1FE000000 : 0;
+    uint64_t extended_bits = emu_bit(multiplier,33) ? 0x1FE000000 : 0;
 
     do{
         csa_output = gba_perform_csa_array(csa_output,multiplicand,multiplier,&acc_shift_register);
@@ -185,7 +185,7 @@ gba_multi_output_t gba_multi_perform(uint64_t multiplicand,uint64_t multiplier,u
 
             return (gba_multi_output_t){
                 ((uint64_t)hi.result << 32) | lo.result,
-                gba_bit(partial_carry.hi,63),
+                emu_bit(partial_carry.hi,63),
                 interations
             };
         }
@@ -201,7 +201,7 @@ gba_multi_output_t gba_multi_perform(uint64_t multiplicand,uint64_t multiplier,u
 
             return (gba_multi_output_t){
                 ((uint64_t)hi.result << 32) | lo.result,
-                gba_bit(partial_carry.hi,63),
+                emu_bit(partial_carry.hi,63),
                 interations
             };
         }
@@ -212,7 +212,7 @@ gba_multi_output_t gba_multi_perform(uint64_t multiplicand,uint64_t multiplier,u
 
             return (gba_multi_output_t){
                 lo.result,
-                gba_bit(partial_carry.hi,31),
+                emu_bit(partial_carry.hi,31),
                 interations
             };
         }
@@ -221,7 +221,7 @@ gba_multi_output_t gba_multi_perform(uint64_t multiplicand,uint64_t multiplier,u
 
             return (gba_multi_output_t){
                 lo.result,
-                gba_bit(partial_carry.hi,63),
+                emu_bit(partial_carry.hi,63),
                 interations  
             };
         }

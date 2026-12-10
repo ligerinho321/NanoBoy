@@ -408,7 +408,7 @@ static void gb_event_manager_push_event(gb_event_manager_t* event_manager,gb_eve
         void* ptr = realloc(frame->event,sizeof(gb_event_t) * new_capacity);
         
         if(!ptr){
-            gb_printf_errno(realloc);
+            emu_printf_errno(realloc);
             return;
         }
 

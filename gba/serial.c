@@ -141,7 +141,7 @@ void gba_serial_transfer(gba_serial_t* serial){
         }
 
         if(serial->siocnt.v & siocnt_irq_enabled_flag){
-            gba_interrupt_request(serial->gba,gba_interrupt_serial_flag);
+            gba_interrupt_request(serial->gba,gba_interrupt_serial_flag,0);
         }
 
         gba_schedule_remove(serial->gba,gba_event_serial_transfer);
@@ -300,7 +300,7 @@ static inline void gba_serial_write_siocnt(gba_serial_t* serial,uint16_t value){
                     serial->siocnt.v |= siocnt_receive_fifo_empty_flag;
 
                     if(serial->siocnt.v & siocnt_irq_enabled_flag){
-                        gba_interrupt_request(serial->gba,gba_interrupt_serial_flag);
+                        gba_interrupt_request(serial->gba,gba_interrupt_serial_flag,0);
                     }
                 }
 
@@ -406,7 +406,7 @@ void gba_serial_write_register1_raw(gba_serial_t* serial,uint8_t value,uint32_t 
                         serial->siocnt.v |= siocnt_send_fifo_full_flag;
                         
                         if(serial->siocnt.v & siocnt_irq_enabled_flag){
-                            gba_interrupt_request(serial->gba,gba_interrupt_serial_flag);
+                            gba_interrupt_request(serial->gba,gba_interrupt_serial_flag,0);
                         }
                     }
                 }
@@ -453,7 +453,7 @@ uint8_t gba_serial_read_register1_raw(gba_serial_t* serial,uint32_t address){
                         serial->siocnt.v |= siocnt_receive_fifo_empty_flag;
 
                         if(serial->siocnt.v & siocnt_irq_enabled_flag){
-                            gba_interrupt_request(serial->gba,gba_interrupt_serial_flag);
+                            gba_interrupt_request(serial->gba,gba_interrupt_serial_flag,0);
                         }
                     }
                 }

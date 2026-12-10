@@ -29,7 +29,7 @@ void gba_boot_update(gba_boot_t* boot){
     FILE* file = fopen(boot->path,"rb");
 
     if(!file){
-        gba_printf_errno(fopen);
+        emu_printf_errno(fopen);
         return;
     }
 
@@ -42,7 +42,7 @@ void gba_boot_update(gba_boot_t* boot){
     fread(boot->data,1,gba_boot_length,file);
 
     boot->inserted = true;
-    boot->crc32 = gba_crc32(boot->data,gba_boot_length);
+    boot->crc32 = crc32(boot->data,gba_boot_length);
 
     end:
     fclose(file);

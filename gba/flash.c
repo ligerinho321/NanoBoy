@@ -31,7 +31,7 @@ void gba_flash_init(gba_flash_t* flash,uint32_t length,uint16_t id){
         flash->length = length;
     }
     else{
-        gba_printf_errno(malloc);
+        emu_printf_errno(malloc);
     }
 
     flash->id = id;

@@ -249,7 +249,7 @@ void gb_tile_viewer_t::update_texture_uv() noexcept {
 void gb_tile_viewer_t::update_data_length() noexcept {
     size_t data_max_length = columns * rows * 0x10;
     size_t memory_type_length = gb_memory_type_length(gb,current_memory_type);
-    data_length = gb_min(memory_type_length,data_max_length);
+    data_length = emu_min(memory_type_length,data_max_length);
 }
 
 void gb_tile_viewer_t::update_address_offset() noexcept {

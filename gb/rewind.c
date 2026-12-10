@@ -8,7 +8,7 @@ void gb_rewind_init(gb_rewind_t* rewind,gb_t* gb){
 
 #ifdef _WIN32
     if(!QueryPerformanceFrequency(&rewind->freq_time)){
-        gb_printf_error("QueryPerformanceFrequency failed");
+        emu_printf_error("QueryPerformanceFrequency failed");
     }
 #endif
 }
@@ -20,20 +20,20 @@ static bool gb_rewind_deltas_reserve(gb_rewind_t* rewind){
 
     if(deltas->length + rewind->compression.length <= deltas->capacity) return true;
 
-    uint32_t increase = gb_max(rewind->compression.length,deltas->capacity);
+    uint32_t increase = emu_max(rewind->compression.length,deltas->capacity);
     uint32_t new_capacity = deltas->capacity + increase;
 
     uint8_t* new_data = (uint8_t*)realloc(deltas->data,new_capacity);
 
     if(!new_data){
-        gb_printf_errno(realloc);
+        emu_printf_errno(realloc);
         return false;
     }
 
     if((deltas->tail < deltas->head) || (deltas->length == deltas->capacity)){
         
         if(deltas->tail > 0){
-            uint32_t n = gb_min(deltas->tail,increase);
+            uint32_t n = emu_min(deltas->tail,increase);
 
             memcpy(new_data + deltas->capacity,new_data,n);
 
@@ -95,7 +95,7 @@ static void gb_rewind_write_delta(gb_rewind_t* rewind){
     size_t result = ZSTD_compress(rewind->compression.data,rewind->compression.capacity,rewind->delta,rewind->snapshot_length,ZSTD_CLEVEL_DEFAULT);
 
     if(ZSTD_isError(result)){
-        gb_printf_error("ZSTD_compress failed");
+        emu_printf_error("ZSTD_compress failed");
         return;
     }
 
@@ -107,7 +107,7 @@ static void gb_rewind_read_delta(gb_rewind_t* rewind){
     size_t result = ZSTD_decompress(rewind->delta,rewind->snapshot_length,rewind->compression.data,rewind->compression.length);
 
     if(ZSTD_isError(result)){
-        gb_printf_error("ZSTD_decompress failed");
+        emu_printf_error("ZSTD_decompress failed");
         return;
     }
 
@@ -232,7 +232,7 @@ void gb_rewind_execute(gb_rewind_t* rewind){
     LARGE_INTEGER current = {0};
 
     if(!QueryPerformanceCounter(&current)){
-        gb_printf_error("QueryPerformanceCounter failed");
+        emu_printf_error("QueryPerformanceCounter failed");
     }
 
     float elapsed = (float)(current.QuadPart - rewind->last_time.QuadPart) / (float)rewind->freq_time.QuadPart;
@@ -240,7 +240,7 @@ void gb_rewind_execute(gb_rewind_t* rewind){
     struct timespec current = {0};
         
     if(clock_gettime(CLOCK_MONOTONIC,&current) < 0){
-        gb_printf_errno(clock_gettime);
+        emu_printf_errno(clock_gettime);
     }
 
     float elapsed = (current.tv_sec - rewind->last_time.tv_sec) + ((current.tv_nsec - rewind->last_time.tv_nsec) / 1e+9);
@@ -288,11 +288,11 @@ bool gb_rewind_start(gb_t* gb){
 
 #ifdef _WIN32
     if(!QueryPerformanceCounter(&rewind->last_time)){
-        gb_printf_error("QueryPerformanceCounter failed");
+        emu_printf_error("QueryPerformanceCounter failed");
     }
 #else
     if(clock_gettime(CLOCK_MONOTONIC,&rewind->last_time) < 0){
-        gb_printf_errno(clock_gettime);
+        emu_printf_errno(clock_gettime);
     }
 #endif
 
@@ -301,7 +301,7 @@ bool gb_rewind_start(gb_t* gb){
     gb_event_manager_reset(&gb->event_manager);
 
     if(!gb->paused){
-        gb_frame_timer_stop(&gb->frame_timer);
+        frame_timer_stop(&gb->frame_timer);
     }
 
     return true;
@@ -319,7 +319,7 @@ bool gb_rewind_end(gb_t* gb){
     gb_update_mapping(gb);
 
     if(!gb->paused){
-        gb_frame_timer_start(&gb->frame_timer);
+        frame_timer_start(&gb->frame_timer);
     }
 
     return true;
@@ -419,7 +419,7 @@ bool gb_rewind_load(gb_rewind_t* rewind){
 
 
     if(!rewind->last_snapshot || !rewind->current_snapshot || !rewind->delta || !rewind->compression.data || !rewind->entries.data){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         return false;
     }
 
@@ -488,7 +488,7 @@ void gb_rewind_reset(gb_rewind_t* rewind){
             void* ptr = realloc(rewind->entries.data,sizeof(gb_rewind_entry_t) * rewind->entries.new_logical_capacity);
 
             if(!ptr){
-                gb_printf_errno(realloc);
+                emu_printf_errno(realloc);
                 return;
             }
 

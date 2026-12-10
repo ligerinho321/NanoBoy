@@ -108,7 +108,7 @@ struct bg_palette_t : public palette_t {
     void clear();
 
     uint8_t get_dmg_address_color(uint8_t palette_index, uint8_t color_index) const noexcept override {
-        gb_unused(palette_index);
+        emu_unused(palette_index);
         return (bgp >> ((color_index & 0x03) << 0x01)) & 0x03;
     }
 

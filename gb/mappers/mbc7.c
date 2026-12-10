@@ -7,7 +7,7 @@ bool gb_mbc7_init(gb_cartridge_t* cartridge,uint8_t flags){
     gb_mbc7_t* mbc7 = (gb_mbc7_t*)malloc(sizeof(gb_mbc7_t));
 
     if(!mbc7){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         return false;
     }
 
@@ -27,7 +27,7 @@ bool gb_mbc7_init(gb_cartridge_t* cartridge,uint8_t flags){
     uint8_t* ram = (uint8_t*)malloc(gb_eeprom93lc56_ram_length);
     
     if(!ram){
-        gb_printf_errno(malloc);
+        emu_printf_errno(malloc);
         return false;
     }
 

@@ -2,6 +2,15 @@
 
 #include "utils.h"
 
+enum{
+    gb_ppu_bg_layer,
+    gb_ppu_obj_layer,
+    gb_ppu_layer_count
+};
+
+extern const char* gb_ppu_layer_names[gb_ppu_layer_count];
+
+
 typedef enum _gb_oam_glitch_type_t {
     gb_oam_none_glitch_type,
     gb_oam_write_glitch_type,
@@ -157,8 +166,7 @@ typedef struct _gb_ppu_t {
     gb_ppu_state_t state;
 
     bool interframe_blending;
-    bool background_disabled;
-    bool objects_disabled;
+    bool layer_enabled[gb_ppu_layer_count];
 
     uint8_t* current_screen;
     uint8_t* vram_bank_ptr;

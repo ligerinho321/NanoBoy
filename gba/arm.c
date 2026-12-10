@@ -428,7 +428,7 @@ void gba_cpu_arm_multiply(gba_cpu_t* cpu,uint32_t opcode){
 
     if(set_flags){
         gba_cpu_set_flag(gba_cpu_zero_flag,!output.result);
-        gba_cpu_set_flag(gba_cpu_negative_flag,gba_bit(output.result,31));
+        gba_cpu_set_flag(gba_cpu_negative_flag,emu_bit(output.result,31));
         gba_cpu_set_flag(gba_cpu_carry_flag,output.carry);
     }
 
@@ -476,7 +476,7 @@ void gba_cpu_arm_multiply_long(gba_cpu_t* cpu,uint32_t opcode){
 
     if(set_flags){
         gba_cpu_set_flag(gba_cpu_zero_flag,!output.result);
-        gba_cpu_set_flag(gba_cpu_negative_flag,gba_bit(output.result,63));
+        gba_cpu_set_flag(gba_cpu_negative_flag,emu_bit(output.result,63));
         gba_cpu_set_flag(gba_cpu_carry_flag,output.carry);
     }
 
@@ -867,7 +867,7 @@ void gba_cpu_arm_branch_and_branch_link(gba_cpu_t* cpu,uint32_t opcode){
 
 
 void gba_cpu_arm_swi(gba_cpu_t* cpu,uint32_t opcode){
-    gba_unused(opcode);
+    emu_unused(opcode);
 
     cpu->spsr[gba_cpu_supervisor_bank] = cpu->cpsr | 0x10;
 
@@ -884,7 +884,7 @@ void gba_cpu_arm_swi(gba_cpu_t* cpu,uint32_t opcode){
 
 
 void gba_cpu_arm_undefined(gba_cpu_t* cpu,uint32_t opcode){
-    gba_unused(opcode);
+    emu_unused(opcode);
 
     gba_cpu_idle_cycle(cpu);
 

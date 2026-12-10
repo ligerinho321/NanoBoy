@@ -347,7 +347,7 @@ void gb_printer_clock(gb_printer_t* printer,int cycles){
             break;
         }
         default:{
-            gb_printf_error("printing state invalid");
+            emu_printf_error("printing state invalid");
             gb_printer_finish_printing(printer);
             break;
         }

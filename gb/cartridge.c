@@ -27,7 +27,7 @@ void gb_cartridge_init(gb_cartridge_t* cartridge,gb_t* gb){
 bool gb_cartridge_load(gb_cartridge_t* cartridge,uint8_t* rom,size_t length){
 
     if((length < gb_cartridge_rom_min_length) || (length > gb_cartridge_rom_max_length)){
-        gb_printf_error("invalid rom");
+        emu_printf_error("invalid rom");
         goto fail;
     }
 
@@ -47,7 +47,7 @@ bool gb_cartridge_load(gb_cartridge_t* cartridge,uint8_t* rom,size_t length){
             cartridge->header = singlecard_header;
         }
         else{
-            gb_printf_error("invalid rom");
+            emu_printf_error("invalid rom");
             goto fail;
         }
     }
@@ -57,11 +57,11 @@ bool gb_cartridge_load(gb_cartridge_t* cartridge,uint8_t* rom,size_t length){
     cartridge->rom_banks = length / 0x4000;
 
     if(!gb_cartridge_init_mapper(cartridge)){
-        gb_printf_error("invalid rom mapper");
+        emu_printf_error("invalid rom mapper");
         goto fail;
     }
 
-    cartridge->rom_crc32 = gb_crc32(cartridge->rom,cartridge->rom_length);
+    cartridge->rom_crc32 = crc32(cartridge->rom,cartridge->rom_length);
     
     return true;
 
@@ -134,7 +134,7 @@ void gb_cartridge_save_ram(gb_t* gb,const char* path){
 
     if(!cartridge->ram_length || !cartridge->ram_has_battery) return;
     
-    gb_save_file(path,cartridge->ram,cartridge->ram_length);
+    save_file(path,cartridge->ram,cartridge->ram_length);
 }
 
 void gb_cartridge_load_ram(gb_t* gb,const char* path){
@@ -144,7 +144,7 @@ void gb_cartridge_load_ram(gb_t* gb,const char* path){
 
     FILE* file = fopen(path,"rb");
     if(!file){
-        gb_printf_errno(fopen);
+        emu_printf_errno(fopen);
         goto end;    
     }
 
@@ -274,7 +274,7 @@ bool gb_cartridge_init_ram(gb_cartridge_t* cartridge,bool battery){
         cartridge->ram = (uint8_t*)malloc(cartridge->ram_length);
 
         if(!cartridge->ram){
-            gb_printf_errno(malloc);
+            emu_printf_errno(malloc);
             return false;
         }
 

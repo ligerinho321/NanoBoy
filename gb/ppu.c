@@ -1,6 +1,11 @@
 #include "ppu.h"
 #include "gb.h"
 
+const char* gb_ppu_layer_names[gb_ppu_layer_count] = {
+    "Background",
+    "Objects"
+};
+
 const char* gb_ppu_mode_names[gb_ppu_mode_count] = {
     "Hblank",
     "Vblank",
@@ -39,11 +44,11 @@ void gb_ppu_init(gb_ppu_t* ppu,gb_t* gb){
 
 
 void gb_ppu_add_handler(gb_t* gb,gb_ppu_handler_t* handler){
-    gb_list_add_element(gb->ppu.handlers,handler,gb_ppu_handler_t);
+    emu_list_add_element(gb->ppu.handlers,handler,gb_ppu_handler_t);
 }
 
 void gb_ppu_remove_handler(gb_t* gb,gb_ppu_handler_t* handler){
-    gb_list_remove_element(gb->ppu.handlers,handler,gb_ppu_handler_t);
+    emu_list_remove_element(gb->ppu.handlers,handler,gb_ppu_handler_t);
 }
 
 
@@ -213,7 +218,7 @@ static inline void gb_ppu_vblank_scanline(gb_ppu_t* ppu){
 
                 ++state->frame_count;
 
-                gb_frame_timer_clock(&ppu->gb->frame_timer);
+                frame_timer_clock(&ppu->gb->frame_timer);
 
                 gb_joypad_update(&ppu->gb->joypad);
 
@@ -298,7 +303,12 @@ static inline void gb_ppu_render_pixel(gb_ppu_t* ppu){
 
         gb_palette_t* palette = &ppu->gb->palette;
 
-        if(!ppu->objects_disabled && state->lcdc.object_enabled && object->color_index && (!tile->color_index || !state->lcdc.tile_enabled || (!tile->priority && !object->priority))){
+        if(
+            ppu->layer_enabled[gb_ppu_obj_layer] &&
+            state->lcdc.object_enabled &&
+            object->color_index &&
+            (!tile->color_index || !state->lcdc.tile_enabled || (!tile->priority && !object->priority))
+        ){
             if(ppu->gb->state.cgb_mode){
                 color = gb_palette_get_cgb_obp_color(palette,object->palette_index,object->color_index);
             }
@@ -313,7 +323,7 @@ static inline void gb_ppu_render_pixel(gb_ppu_t* ppu){
             When Bit 0 is cleared, both background and window become blank (white),
             and the Window Display Bit is ignored in that case.
             */
-            if((!ppu->gb->state.cgb_mode && !state->lcdc.tile_enabled) || ppu->background_disabled){
+            if((!ppu->gb->state.cgb_mode && !state->lcdc.tile_enabled) || !ppu->layer_enabled[gb_ppu_bg_layer]){
                 tile->palette_index = 0x00;
                 tile->color_index = 0x00;
             }
@@ -580,7 +590,7 @@ void gb_ppu_clock(gb_ppu_t* ppu,int cycles){
 
             ++state->frame_count;
 
-            gb_frame_timer_clock(&ppu->gb->frame_timer);
+            frame_timer_clock(&ppu->gb->frame_timer);
 
             gb_joypad_update(&ppu->gb->joypad);
         }
@@ -793,7 +803,7 @@ uint8_t gb_ppu_read_register(void* data,uint16_t address){
 
 
 void gb_ppu_write_vbk_register(void* data,uint8_t value,uint16_t address){
-    gb_unused(address);
+    emu_unused(address);
 
     gb_ppu_t* ppu = (gb_ppu_t*)data;
 
@@ -811,7 +821,7 @@ uint8_t gb_ppu_peek_vbk_register(gb_t* gb){
 }
 
 uint8_t gb_ppu_read_vbk_register(void* data,uint16_t address){
-    gb_unused(address);
+    emu_unused(address);
     gb_ppu_t* ppu = (gb_ppu_t*)data;
     return gb_ppu_read_vbk_register_internal(ppu);
 }
@@ -904,7 +914,7 @@ void gb_ppu_oam_glitch(gb_ppu_t* ppu,uint16_t address,uint8_t type){
 }
 
 size_t gb_ppu_oam_absolute_address(gb_ppu_t* ppu,uint16_t relative_address){
-    gb_unused(ppu);
+    emu_unused(ppu);
     return relative_address & 0xFF;
 }
 

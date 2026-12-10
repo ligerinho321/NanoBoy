@@ -644,7 +644,7 @@ void gba_disassembler_arm_swi(gba_disassembler_t* ctx,uint32_t opcode){
 
 
 void gba_disassembler_arm_undefined(gba_disassembler_t* ctx){
-    gba_unused(ctx);
+    emu_unused(ctx);
     gba_disassembler_print("Undefined");
 }
 
@@ -915,6 +915,6 @@ void gba_disassembler_thumb_long_branch_with_link(gba_disassembler_t* ctx,uint16
 
 
 void gba_disassembler_thumb_undefined(gba_disassembler_t* ctx){
-    gba_unused(ctx);
+    emu_unused(ctx);
     gba_disassembler_print("Undefined");
 }

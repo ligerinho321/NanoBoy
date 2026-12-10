@@ -19,6 +19,19 @@ typedef enum _gba_interrupt_flag_t {
     gba_interrupt_gamepak_flag    = 0x2000
 } gba_interrupt_flag_t;
 
+
+typedef struct _gba_irq_fifo_entry_t {
+    uint16_t flag;
+    uint64_t cycle;
+} gba_irq_fifo_entry_t;
+
+typedef struct _gba_irq_fifo_t {
+    gba_irq_fifo_entry_t data[16];
+    uint8_t front;
+    uint8_t back;
+    uint8_t count;
+} gba_irq_fifo_t;
+
 typedef struct _gba_interrupt_t {
     gba_t* gba;
 
@@ -26,10 +39,12 @@ typedef struct _gba_interrupt_t {
     gba_halfword_t flag;
     bool master_enabled;
 
+    gba_irq_fifo_t fifo;
+    
     gba_halfword_t pending_enable;
     gba_halfword_t pending_flag;
     bool pending_master_enabled;
-
+    
     bool pending_irq;
     bool new_irq_line;
     bool irq_line;
@@ -41,7 +56,9 @@ extern "C" {
 
 void gba_interrupt_init(gba_interrupt_t* interrupt,gba_t* gba);
 
-void gba_interrupt_request(gba_t* gba,uint16_t flag);
+void gba_interrupt_request(gba_t* gba,uint16_t flag,uint8_t delay);
+
+void gba_interrupt_update_flag(gba_interrupt_t* interrupt);
 void gba_interrupt_update_register(gba_interrupt_t* interrupt);
 void gba_interrupt_update_pending_irq(gba_interrupt_t* interrupt);
 void gba_interrupt_update_irq_line(gba_interrupt_t* interrupt);
