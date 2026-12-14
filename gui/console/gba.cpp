@@ -111,6 +111,8 @@ void gba_console_t::remove_cartridge(){
     palette_viewer.clear();
     wave_form.clear();
 
+    clear_texture(screen_texture,screen_height());
+    
     gba_remove_cartridge(gba);
 }
 
@@ -150,11 +152,11 @@ void gba_console_t::reset(){
 
 
 void gba_console_t::save_ram(const char* path){
-    emu_unused(path);
+    gba_cartridge_save_ram(gba,path);
 }
 
 void gba_console_t::load_ram(const char* path){
-    emu_unused(path);
+    gba_cartridge_load_ram(gba,path);
 }
 
 

@@ -20,6 +20,9 @@ typedef struct _gba_prefetch_t {
 
 } gba_prefetch_t;
 
+#define gba_prefetch_need_clock(prefetch)\
+    ((*(prefetch)->enabled || (prefetch)->countdown) && (prefetch)->head && !(prefetch)->full)
+
 #ifdef __cplusplus
 extern "C" {
 #endif

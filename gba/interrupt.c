@@ -31,7 +31,7 @@ void gba_interrupt_request(gba_t* gba,uint16_t flag,uint8_t delay){
         ++fifo->count;
     }
     else{
-        interrupt->pending_flag.v |= flag;
+        interrupt->pending_flag |= flag;
         gba_schedule_add(interrupt->gba,gba_event_interrupt_update_register,interrupt->gba->cycle + 1);
     }
 }
@@ -49,7 +49,7 @@ void gba_interrupt_update_flag(gba_interrupt_t* interrupt){
         gba_irq_fifo_entry_t* entry = fifo->data + fifo->front;
 
         if(interrupt->gba->cycle >= entry->cycle){
-            interrupt->pending_flag.v |= entry->flag;
+            interrupt->pending_flag |= entry->flag;
             fifo->front = (fifo->front + 1) & 15;
             --fifo->count;
             update = true;
@@ -80,7 +80,7 @@ void gba_interrupt_update_pending_irq(gba_interrupt_t* interrupt){
     
     gba_schedule_remove(interrupt->gba,gba_event_interrupt_update_pending_irq);
 
-    interrupt->pending_irq = (interrupt->enable.v & interrupt->flag.v) != 0;
+    interrupt->pending_irq = (interrupt->enable & interrupt->flag) != 0;
 
     interrupt->new_irq_line = interrupt->pending_irq && interrupt->master_enabled;
 
@@ -96,12 +96,12 @@ void gba_interrupt_update_irq_line(gba_interrupt_t* interrupt){
 
 
 void gba_interrupt_reset(gba_interrupt_t* interrupt){
-    interrupt->enable.v = 0x00;
-    interrupt->flag.v = 0x00;
+    interrupt->enable = 0x00;
+    interrupt->flag = 0x00;
     interrupt->master_enabled = false;
 
-    interrupt->pending_enable.v = 0x00;
-    interrupt->pending_flag.v = 0x00;
+    interrupt->pending_enable = 0x00;
+    interrupt->pending_flag = 0x00;
     interrupt->pending_master_enabled = false;
 
     memset(&interrupt->fifo,0x00,sizeof(interrupt->fifo));

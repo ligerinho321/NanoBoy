@@ -101,7 +101,7 @@ typedef struct _gba_wave_t {
     bool force_volume;
     gba_halfword_t frequency;
     uint32_t timer;
-    uint8_t ram[0x20];
+    uint8_t ram[32];
     uint8_t sample_buffer;
     int8_t output;
 } gba_wave_t;
@@ -151,7 +151,7 @@ typedef struct _gba_apu_t {
     bool pcm1_volume;
     bool pcm2_volume;
     
-    gba_halfword_t bias;
+    uint16_t bias;
 
     uint8_t sampling_rate;
     uint32_t sample_period;
@@ -176,6 +176,8 @@ typedef struct _gba_apu_t {
     uint32_t frame_time;
 
     ring_buffer_t ring_buffer;
+
+    gba_io_descriptor_t register_descriptor;
 
     gba_apu_handler_t* handlers;
 } gba_apu_t;
@@ -210,9 +212,15 @@ void gba_envelope_write(gba_envelope_t* envelope,uint8_t value,bool *channel_ena
 uint8_t gba_envelope_read(gba_envelope_t* envelope);
 void gba_envelope_trigger(gba_envelope_t* envelope);
 
-void gba_apu_write_register_raw(gba_apu_t* apu,uint8_t value,uint32_t address);
-uint8_t gba_apu_read_register_raw(gba_apu_t* apu,uint32_t address);
 
+void gba_apu_write_register_byte(void* data,uint8_t value,uint16_t address);
+uint8_t gba_apu_read_register_byte(void* data,uint16_t address);
+
+void gba_apu_write_register_halfword(void* data,uint16_t value,uint16_t address);
+uint16_t gba_apu_read_register_halfword(void* data,uint16_t address);
+
+void gba_apu_write_register_word(void* data,uint32_t value,uint16_t address);
+uint32_t gba_apu_read_register_word(void* data,uint16_t address);
 
 
 void gba_square_clock(gba_square_t* square,uint32_t cycles);
@@ -251,6 +259,15 @@ void gba_wave_write_register3(gba_wave_t* wave,uint8_t value);
 
 void gba_wave_write_register4(gba_wave_t* wave,uint8_t value);
 uint8_t gba_wave_read_register4(gba_wave_t* wave);
+
+void gba_wave_write_ram_byte(gba_wave_t* wave,uint8_t value,uint16_t address);
+uint8_t gba_wave_read_ram_byte(gba_wave_t* wave,uint16_t address);
+
+void gba_wave_write_ram_halfword(gba_wave_t* wave,uint16_t value,uint16_t address);
+uint16_t gba_wave_read_ram_halfword(gba_wave_t* wave,uint16_t address);
+
+void gba_wave_write_ram_word(gba_wave_t* wave,uint32_t value,uint16_t address);
+uint32_t gba_wave_read_ram_word(gba_wave_t* wave,uint16_t address);
 
 void gba_wave_update_output(gba_wave_t* wave);
 

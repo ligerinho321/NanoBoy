@@ -34,6 +34,14 @@ void savestate_t::init(nanoboy_t* _nanoboy){
     button_size.y = 0.0f;
 }
 
+void savestate_t::uninit(){
+    for(slot_t& slot : slots){
+        if(slot.screenshot != nullptr){
+            SDL_DestroyTexture(slot.screenshot);
+        }
+    }
+}
+
 
 void savestate_t::update_console(){
     if(!nanoboy->console) return;

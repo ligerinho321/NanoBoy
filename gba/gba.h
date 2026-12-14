@@ -45,6 +45,8 @@ typedef struct _gba_t {
     gba_breakpoint_manager_t breakpoint_manager;
     
     uint64_t cycle;
+
+    gba_io_descriptor_t register_descriptor;
 } gba_t;
 
 #ifdef __cplusplus
@@ -64,6 +66,15 @@ void gba_pause(gba_t* gba,bool paused);
 void gba_execute_frame(gba_t* gba);
 void gba_execute_step(gba_t* gba);
 void gba_execute_step_frame(gba_t* gba);
+
+void gba_write_register_byte(void* data,uint8_t value,uint16_t address);
+uint8_t gba_read_register_byte(void* data,uint16_t address);
+
+void gba_write_register_halfword(void* data,uint16_t value,uint16_t address);
+uint16_t gba_read_register_halfword(void* data,uint16_t address);
+
+void gba_write_register_word(void* data,uint32_t value,uint16_t address);
+uint32_t gba_read_register_word(void* data,uint16_t address);
 
 void gba_reset(gba_t* gba);
 

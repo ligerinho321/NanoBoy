@@ -42,6 +42,19 @@ void gba_apu_init(gba_apu_t* apu,gba_t* gba){
     apu->pcm1_frame.blip = blip_new(gba_audio_frame_samples);
     apu->pcm2_frame.blip = blip_new(gba_audio_frame_samples);
 
+    apu->register_descriptor = (gba_io_descriptor_t){
+        .write_byte = gba_apu_write_register_byte,
+        .read_byte = gba_apu_read_register_byte,
+
+        .write_halfword = gba_apu_write_register_halfword,
+        .read_halfword = gba_apu_read_register_halfword,
+
+        .write_word = gba_apu_write_register_word,
+        .read_word = gba_apu_read_register_word,
+
+        .data = apu
+    };
+
     ring_buffer_init(&apu->ring_buffer,gba_audio_ring_buffer_size);
 
     gba_apu_update_rates(apu);
@@ -193,22 +206,22 @@ void gba_apu_sample(gba_apu_t* apu){
 
 
     int left_output = (
-        apu->bias.v +
+        apu->bias +
         psg_left_output +
         ((pcm1_output * apu->pcm1.panning.left) << apu->pcm1_volume) +
         ((pcm2_output * apu->pcm2.panning.left) << apu->pcm2_volume)
     );
 
-    left_output = (emu_clamp(left_output,0x000,0x3FF) - apu->bias.v) << 0x06;
+    left_output = (emu_clamp(left_output,0x000,0x3FF) - apu->bias) << 0x06;
 
     int right_output = (
-        apu->bias.v +
+        apu->bias +
         psg_right_output +
         ((pcm1_output * apu->pcm1.panning.right) << apu->pcm1_volume) +
         ((pcm2_output * apu->pcm2.panning.right) << apu->pcm2_volume)
     );
 
-    right_output = (emu_clamp(right_output,0x000,0x3FF) - apu->bias.v) << 0x06;
+    right_output = (emu_clamp(right_output,0x000,0x3FF) - apu->bias) << 0x06;
 
     gba_mixer_frame_add_delta(&apu->mixer_frame,apu->frame_time,left_output,right_output);
 
@@ -336,167 +349,224 @@ void gba_envelope_clock(gba_envelope_t* envelope){
 }
 
 
+static inline void gba_apu_write_psg_master_volume(gba_apu_t* apu,uint8_t value){
+    apu->master_volume.right = value & 0x07;
+    apu->master_volume.left = (value >> 0x04) & 0x07;
+}
 
-void gba_apu_write_register_raw(gba_apu_t* apu,uint8_t value,uint32_t address){
+static inline uint8_t gba_apu_read_psg_master_volume(gba_apu_t* apu){
+    return ((apu->master_volume.left & 0x07) << 0x04) | (apu->master_volume.right & 0x07);
+}
 
-    if(!apu->enabled && address < 0x04000082) return;
+
+static inline void gba_apu_write_psg_panning(gba_apu_t* apu,uint8_t value){
+    apu->square1.panning.right = (value & 0x01) != 0x00;
+    apu->square1.panning.left = (value & 0x10) != 0x00;
+
+    apu->square2.panning.right = (value & 0x02) != 0x00;
+    apu->square2.panning.left = (value & 0x20) != 0x00;
+
+    apu->wave.panning.right = (value & 0x04) != 0x00;
+    apu->wave.panning.left = (value & 0x40) != 0x00;
+
+    apu->noise.panning.right = (value & 0x08) != 0x00;
+    apu->noise.panning.left = (value & 0x80) != 0x00;
+}
+
+static inline uint8_t gba_apu_read_psg_panning(gba_apu_t* apu){
+    return (
+        (apu->square1.panning.right ? 0x01 : 0x00) |
+        (apu->square2.panning.right ? 0x02 : 0x00) |
+        (apu->wave.panning.right ? 0x04 : 0x00) |
+        (apu->noise.panning.right ? 0x08 : 0x00) |
+        (apu->square1.panning.left ? 0x10 : 0x00) |
+        (apu->square2.panning.left ? 0x20 : 0x00) |
+        (apu->wave.panning.left ? 0x40 : 0x00) |
+        (apu->noise.panning.left ? 0x80 : 0x00)
+    );
+}
+
+
+static inline void gba_apu_write_control_mixing(gba_apu_t* apu,uint8_t value){
+    apu->psg_volume = value & 0x03;
+    apu->pcm1_volume = (value & 0x04) != 0x00;
+    apu->pcm2_volume = (value & 0x08) != 0x00;
+}
+
+static inline uint8_t gba_apu_read_control_mixing(gba_apu_t* apu){
+    return (
+        (apu->psg_volume & 0x03) |
+        (apu->pcm1_volume ? 0x04 : 0x00) |
+        (apu->pcm2_volume ? 0x08 : 0x00)
+    );
+}
+
+
+static inline void gba_apu_write_pcm_control(gba_apu_t* apu,uint8_t value){
+    apu->pcm1.panning.right = (value & 0x01) != 0x00;
+    apu->pcm1.panning.left = (value & 0x02) != 0x00;
+    apu->pcm1.timer_index = (value & 0x04) != 0x00;
+
+    if(value & 0x08){
+        gba_pcm_fifo_reset(&apu->pcm1);
+    }
+
+    apu->pcm2.panning.right = (value & 0x10) != 0x00;
+    apu->pcm2.panning.left = (value & 0x20) != 0x00;
+    apu->pcm2.timer_index = (value & 0x40) != 0x00;
+    
+    if(value & 0x80){
+        gba_pcm_fifo_reset(&apu->pcm2);
+    }
+}
+
+static inline uint8_t gba_apu_read_pcm_control(gba_apu_t* apu){
+    return (
+        (apu->pcm1.panning.right ? 0x01 : 0x00) |
+        (apu->pcm1.panning.left ? 0x02 : 0x00) |
+        (apu->pcm1.timer_index ? 0x04 : 0x00) |
+        (apu->pcm2.panning.right ? 0x10 : 0x00) |
+        (apu->pcm2.panning.left ? 0x20 : 0x00) |
+        (apu->pcm2.timer_index ? 0x40 : 0x00)
+    );
+}
+
+
+static inline void gba_apu_write_control(gba_apu_t* apu,uint8_t value){
+    bool new_enabled = (value & 0x80) != 0x00;
+
+    if(!apu->enabled && new_enabled){
+        apu->enabled = true;
+    }
+    else if(apu->enabled && !new_enabled){
+        gba_apu_reset(apu,false);
+    }
+}
+
+static inline uint8_t gba_apu_read_control(gba_apu_t* apu){
+    return (
+        (apu->square1.enabled ? 0x01 : 0x00) |
+        (apu->square2.enabled ? 0x02 : 0x00) |
+        (apu->wave.enabled ? 0x04 : 0x00) |
+        (apu->noise.enabled ? 0x08 : 0x00) |
+        (apu->enabled ? 0x80 : 0x00)
+    );
+}
+
+
+
+void gba_apu_write_register_byte(void* data,uint8_t value,uint16_t address){
+
+    gba_apu_t* apu = (gba_apu_t*)data;
+
+    if(!apu->enabled && address < 0x0082) return;
 
     gba_apu_update(apu);
 
     switch(address){
         // NR10
-        case 0x04000060: gba_square_write_register0(&apu->square1,value); break;
-        case 0x04000061: break;
+        case 0x0060: gba_square_write_register0(&apu->square1,value); break;
+        case 0x0061: break;
         // NR11
-        case 0x04000062: gba_square_write_register1(&apu->square1,value); break;
+        case 0x0062: gba_square_write_register1(&apu->square1,value); break;
         // NR12
-        case 0x04000063: gba_square_write_register2(&apu->square1,value); break;
+        case 0x0063: gba_square_write_register2(&apu->square1,value); break;
 
         // NR13
-        case 0x04000064: gba_square_write_register3(&apu->square1,value); break;
+        case 0x0064: gba_square_write_register3(&apu->square1,value); break;
         // NR14:
-        case 0x04000065: gba_square_write_register4(&apu->square1,value); break;
-        case 0x04000066: break;
-        case 0x04000067: break;
+        case 0x0065: gba_square_write_register4(&apu->square1,value); break;
+        case 0x0066: break;
+        case 0x0067: break;
 
         // NR21
-        case 0x04000068: gba_square_write_register1(&apu->square2,value); break;
+        case 0x0068: gba_square_write_register1(&apu->square2,value); break;
         // NR22
-        case 0x04000069: gba_square_write_register2(&apu->square2,value); break;
-        case 0x0400006A: break;
-        case 0x0400006B: break;
+        case 0x0069: gba_square_write_register2(&apu->square2,value); break;
+        case 0x006A: break;
+        case 0x006B: break;
 
         // NR23
-        case 0x0400006C: gba_square_write_register3(&apu->square2,value); break;
+        case 0x006C: gba_square_write_register3(&apu->square2,value); break;
         // NR24:
-        case 0x0400006D: gba_square_write_register4(&apu->square2,value); break;
-        case 0x0400006E: break;
-        case 0x0400006F: break;
+        case 0x006D: gba_square_write_register4(&apu->square2,value); break;
+        case 0x006E: break;
+        case 0x006F: break;
 
         // NR30
-        case 0x04000070: gba_wave_write_register0(&apu->wave,value); break;
-        case 0x04000071: break;
+        case 0x0070: gba_wave_write_register0(&apu->wave,value); break;
+        case 0x0071: break;
         // NR31
-        case 0x04000072: gba_wave_write_register1(&apu->wave,value); break;
+        case 0x0072: gba_wave_write_register1(&apu->wave,value); break;
         // NR32
-        case 0x04000073: gba_wave_write_register2(&apu->wave,value); break;
+        case 0x0073: gba_wave_write_register2(&apu->wave,value); break;
 
         // NR33
-        case 0x04000074: gba_wave_write_register3(&apu->wave,value); break;
+        case 0x0074: gba_wave_write_register3(&apu->wave,value); break;
         // NR34
-        case 0x04000075: gba_wave_write_register4(&apu->wave,value); break;
-        case 0x04000076: break;
-        case 0x04000077: break;
+        case 0x0075: gba_wave_write_register4(&apu->wave,value); break;
+        case 0x0076: break;
+        case 0x0077: break;
 
         // NR41
-        case 0x04000078: gba_noise_write_register1(&apu->noise,value); break;
+        case 0x0078: gba_noise_write_register1(&apu->noise,value); break;
         // NR42
-        case 0x04000079: gba_noise_write_register2(&apu->noise,value); break;
-        case 0x0400007A: break;
-        case 0x0400007B: break;
+        case 0x0079: gba_noise_write_register2(&apu->noise,value); break;
+        case 0x007A: break;
+        case 0x007B: break;
 
         // NR43
-        case 0x0400007C: gba_noise_write_register3(&apu->noise,value); break;
+        case 0x007C: gba_noise_write_register3(&apu->noise,value); break;
         // NR44
-        case 0x0400007D: gba_noise_write_register4(&apu->noise,value); break;
-        case 0x0400007E: break;
-        case 0x0400007F: break;
+        case 0x007D: gba_noise_write_register4(&apu->noise,value); break;
+        case 0x007E: break;
+        case 0x007F: break;
 
         // NR50
-        case 0x04000080:{
-            apu->master_volume.right = value & 0x07;
-            apu->master_volume.left = (value >> 0x04) & 0x07;
-            break;
-        }
+        case 0x0080: gba_apu_write_psg_master_volume(apu,value); break;
         // NR51
-        case 0x04000081:{
-            apu->square1.panning.right = (value & 0x01) != 0x00;
-            apu->square1.panning.left = (value & 0x10) != 0x00;
-
-            apu->square2.panning.right = (value & 0x02) != 0x00;
-            apu->square2.panning.left = (value & 0x20) != 0x00;
-
-            apu->wave.panning.right = (value & 0x04) != 0x00;
-            apu->wave.panning.left = (value & 0x40) != 0x00;
-
-            apu->noise.panning.right = (value & 0x08) != 0x00;
-            apu->noise.panning.left = (value & 0x80) != 0x00;
-            break;
-        }
+        case 0x0081: gba_apu_write_psg_panning(apu,value); break;
         // Control Mixing
-        case 0x04000082:{
-            apu->psg_volume = value & 0x03;
-            apu->pcm1_volume = (value & 0x04) != 0x00;
-            apu->pcm2_volume = (value & 0x08) != 0x00;
-            break;
-        }
+        case 0x0082: gba_apu_write_control_mixing(apu,value); break;
         // PCM Control
-        case 0x04000083:{
-            apu->pcm1.panning.right = (value & 0x01) != 0x00;
-            apu->pcm1.panning.left = (value & 0x02) != 0x00;
-            apu->pcm1.timer_index = (value & 0x04) != 0x00;
-
-            if(value & 0x08){
-                gba_pcm_fifo_reset(&apu->pcm1);
-            }
-
-            apu->pcm2.panning.right = (value & 0x10) != 0x00;
-            apu->pcm2.panning.left = (value & 0x20) != 0x00;
-            apu->pcm2.timer_index = (value & 0x40) != 0x00;
-            
-            if(value & 0x80){
-                gba_pcm_fifo_reset(&apu->pcm2);
-            }
-            break;
-        }
+        case 0x0083: gba_apu_write_pcm_control(apu,value); break;
 
         // NR52
-        case 0x04000084:{
-            bool new_enabled = (value & 0x80) != 0x00;
-
-            if(!apu->enabled && new_enabled){
-                apu->enabled = true;
-            }
-            else if(apu->enabled && !new_enabled){
-                gba_apu_reset(apu,false);
-            }
-            break;
-        }
-        case 0x04000085: break;
-        case 0x04000086: break;
-        case 0x04000087: break;
+        case 0x0084: gba_apu_write_control(apu,value); break;
+        case 0x0085: break;
+        case 0x0086: break;
+        case 0x0087: break;
 
         // PWM Control
-        case 0x04000088:{
-            apu->bias.b[0] = value & 0xFE;
+        case 0x0088:{
+            apu->bias = (apu->bias & 0x300) | (value & 0xFE);
             break;
         }
-        case 0x04000089:{
-            apu->bias.b[1] = value & 0x03;
-
+        case 0x0089:{
+            apu->bias = ((value & 0x03) << 0x08) | (apu->bias & 0xFE);
             apu->sampling_rate = (value >> 0x06) & 0x03;
             break;
         }
-        case 0x0400008A: break;
-        case 0x0400008B: break;
+        case 0x008A: break;
+        case 0x008B: break;
 
         //Wave RAM
-        case 0x04000090: case 0x04000091: case 0x04000092: case 0x04000093:
-        case 0x04000094: case 0x04000095: case 0x04000096: case 0x04000097:
-        case 0x04000098: case 0x04000099: case 0x0400009A: case 0x0400009B:
-        case 0x0400009C: case 0x0400009D: case 0x0400009E: case 0x0400009F:
-            apu->wave.ram[(!apu->wave.bank << 0x04) | (address & 0x0F)] = value;
+        case 0x0090: case 0x0091: case 0x0092: case 0x0093:
+        case 0x0094: case 0x0095: case 0x0096: case 0x0097:
+        case 0x0098: case 0x0099: case 0x009A: case 0x009B:
+        case 0x009C: case 0x009D: case 0x009E: case 0x009F:
+            gba_wave_write_ram_byte(&apu->wave,value,address);
             break;
 
         // PCM1 FIFO
-        case 0x040000A0: case 0x040000A1: case 0x040000A2: case 0x040000A3:
+        case 0x00A0: case 0x00A1: case 0x00A2: case 0x00A3:
             if(apu->enabled){
                 gba_pcm_fifo_push(&apu->pcm1,value);
             }
             break;
 
         // PCM2 FIFO
-        case 0x040000A4: case 0x040000A5: case 0x040000A6: case 0x040000A7:
+        case 0x00A4: case 0x00A5: case 0x00A6: case 0x00A7:
             if(apu->enabled){
                 gba_pcm_fifo_push(&apu->pcm2,value);
             }
@@ -504,7 +574,9 @@ void gba_apu_write_register_raw(gba_apu_t* apu,uint8_t value,uint32_t address){
     }
 }
 
-uint8_t gba_apu_read_register_raw(gba_apu_t* apu,uint32_t address){
+uint8_t gba_apu_read_register_byte(void* data,uint16_t address){
+
+    gba_apu_t* apu = (gba_apu_t*)data;
 
     gba_apu_update(apu);
 
@@ -512,149 +584,520 @@ uint8_t gba_apu_read_register_raw(gba_apu_t* apu,uint32_t address){
 
     switch(address){
         // NR10
-        case 0x04000060: value = gba_square_read_register0(&apu->square1); break;
-        case 0x04000061: value = 0x00; break;
+        case 0x0060: value = gba_square_read_register0(&apu->square1); break;
+        case 0x0061: value = 0x00; break;
         // NR11
-        case 0x04000062: value = gba_square_read_register1(&apu->square1); break;
+        case 0x0062: value = gba_square_read_register1(&apu->square1); break;
         // NR12
-        case 0x04000063: value = gba_square_read_register2(&apu->square1); break;
+        case 0x0063: value = gba_square_read_register2(&apu->square1); break;
 
         // NR13
-        case 0x04000064: value = 0x00; break;
+        case 0x0064: value = 0x00; break;
         // NR14:
-        case 0x04000065: value = gba_square_read_register4(&apu->square1); break;
-        case 0x04000066: value = 0x00; break;
-        case 0x04000067: value = 0x00; break;
+        case 0x0065: value = gba_square_read_register4(&apu->square1); break;
+        case 0x0066: value = 0x00; break;
+        case 0x0067: value = 0x00; break;
 
         // NR21
-        case 0x04000068: value = gba_square_read_register1(&apu->square2); break;
+        case 0x0068: value = gba_square_read_register1(&apu->square2); break;
         // NR22
-        case 0x04000069: value = gba_square_read_register2(&apu->square2); break;
-        case 0x0400006A: value = 0x00; break;
-        case 0x0400006B: value = 0x00; break;
+        case 0x0069: value = gba_square_read_register2(&apu->square2); break;
+        case 0x006A: value = 0x00; break;
+        case 0x006B: value = 0x00; break;
 
         // NR23
-        case 0x0400006C: value = 0x00; break;
+        case 0x006C: value = 0x00; break;
         // NR24:
-        case 0x0400006D: value = gba_square_read_register4(&apu->square2); break;
-        case 0x0400006E: value = 0x00; break;
-        case 0x0400006F: value = 0x00; break;
+        case 0x006D: value = gba_square_read_register4(&apu->square2); break;
+        case 0x006E: value = 0x00; break;
+        case 0x006F: value = 0x00; break;
 
         // NR30
-        case 0x04000070: value = gba_wave_read_register0(&apu->wave); break;
-        case 0x04000071: value = 0x00; break;
+        case 0x0070: value = gba_wave_read_register0(&apu->wave); break;
+        case 0x0071: value = 0x00; break;
         // NR31
-        case 0x04000072: value = 0x00; break;
+        case 0x0072: value = 0x00; break;
         // NR32
-        case 0x04000073: value = gba_wave_read_register2(&apu->wave); break;
+        case 0x0073: value = gba_wave_read_register2(&apu->wave); break;
 
         // NR33
-        case 0x04000074: value = 0x00; break;
+        case 0x0074: value = 0x00; break;
         // NR34
-        case 0x04000075: value = gba_wave_read_register4(&apu->wave); break;
-        case 0x04000076: value = 0x00; break;
-        case 0x04000077: value = 0x00; break;
+        case 0x0075: value = gba_wave_read_register4(&apu->wave); break;
+        case 0x0076: value = 0x00; break;
+        case 0x0077: value = 0x00; break;
 
         // NR41
-        case 0x04000078: value = 0x00; break;
+        case 0x0078: value = 0x00; break;
         // NR42
-        case 0x04000079: value = gba_noise_read_register2(&apu->noise); break;
-        case 0x0400007A: value = 0x00; break;
-        case 0x0400007B: value = 0x00; break;
+        case 0x0079: value = gba_noise_read_register2(&apu->noise); break;
+        case 0x007A: value = 0x00; break;
+        case 0x007B: value = 0x00; break;
 
         // NR43
-        case 0x0400007C: value = gba_noise_read_register3(&apu->noise); break;
+        case 0x007C: value = gba_noise_read_register3(&apu->noise); break;
         // NR44
-        case 0x0400007D: value = gba_noise_read_register4(&apu->noise); break;
-        case 0x0400007E: value = 0x00; break;
-        case 0x0400007F: value = 0x00; break;
+        case 0x007D: value = gba_noise_read_register4(&apu->noise); break;
+        case 0x007E: value = 0x00; break;
+        case 0x007F: value = 0x00; break;
 
         // NR50
-        case 0x04000080:{
-            value = (
-                (apu->master_volume.right & 0x07) |
-                ((apu->master_volume.left & 0x07) << 0x04)
-            );
-            break;
-        }
+        case 0x0080: value = gba_apu_read_psg_master_volume(apu); break;
         // NR51
-        case 0x04000081:{
-            value = (
-                (apu->square1.panning.right ? 0x01 : 0x00) |
-                (apu->square2.panning.right ? 0x02 : 0x00) |
-                (apu->wave.panning.right ? 0x04 : 0x00) |
-                (apu->noise.panning.right ? 0x08 : 0x00) |
-                (apu->square1.panning.left ? 0x10 : 0x00) |
-                (apu->square2.panning.left ? 0x20 : 0x00) |
-                (apu->wave.panning.left ? 0x40 : 0x00) |
-                (apu->noise.panning.left ? 0x80 : 0x00)
-            );
-            break;
-        }
+        case 0x0081: value = gba_apu_read_psg_panning(apu); break;
         // Control Mixing
-        case 0x04000082:{
-            value = (
-                (apu->psg_volume & 0x03) |
-                (apu->pcm1_volume ? 0x04 : 0x00) |
-                (apu->pcm2_volume ? 0x08 : 0x00)
-            );
-            break;
-        }
+        case 0x0082: value = gba_apu_read_control_mixing(apu); break;
         // PCM Control
-        case 0x04000083:{
-            value = (
-                (apu->pcm1.panning.right ? 0x01 : 0x00) |
-                (apu->pcm1.panning.left ? 0x02 : 0x00) |
-                (apu->pcm1.timer_index ? 0x04 : 0x00) |
-                (apu->pcm2.panning.right ? 0x10 : 0x00) |
-                (apu->pcm2.panning.left ? 0x20 : 0x00) |
-                (apu->pcm2.timer_index ? 0x40 : 0x00)
-            );
-            break;
-        }
+        case 0x0083: value = gba_apu_read_pcm_control(apu); break;
 
         // NR52
-        case 0x04000084:{
-            value = (
-                (apu->square1.enabled ? 0x01 : 0x00) |
-                (apu->square2.enabled ? 0x02 : 0x00) |
-                (apu->wave.enabled ? 0x04 : 0x00) |
-                (apu->noise.enabled ? 0x08 : 0x00) |
-                (apu->enabled ? 0x80 : 0x00)
-            );
-            break;
-        }
-        case 0x04000085: value = 0x00; break;
-        case 0x04000086: value = 0x00; break;
-        case 0x04000087: value = 0x00; break;
+        case 0x0084: value = gba_apu_read_control(apu); break;
+        case 0x0085: value = 0x00; break;
+        case 0x0086: value = 0x00; break;
+        case 0x0087: value = 0x00; break;
 
 
         // PWM Control
-        case 0x04000088:{
-            value = apu->bias.b[0] & 0xFE;
+        case 0x0088:{
+            value = apu->bias & 0xFE;
             break;
         }
-        case 0x04000089:{
+        case 0x0089:{
             value = (
-                (apu->bias.b[1] & 0x03) |
+                ((apu->bias >> 0x08) & 0x03) |
                 ((apu->sampling_rate & 0x03) << 0x06)
             );
             break;
         }
-        case 0x0400008A: value = 0x00; break;
-        case 0x0400008B: value = 0x00; break;
+        case 0x008A: value = 0x00; break;
+        case 0x008B: value = 0x00; break;
 
         //Wave RAM
-        case 0x04000090: case 0x04000091: case 0x04000092: case 0x04000093:
-        case 0x04000094: case 0x04000095: case 0x04000096: case 0x04000097:
-        case 0x04000098: case 0x04000099: case 0x0400009A: case 0x0400009B:
-        case 0x0400009C: case 0x0400009D: case 0x0400009E: case 0x0400009F:
-            value = apu->wave.ram[(!apu->wave.bank << 0x04) | (address & 0x0F)];
+        case 0x0090: case 0x0091: case 0x0092: case 0x0093:
+        case 0x0094: case 0x0095: case 0x0096: case 0x0097:
+        case 0x0098: case 0x0099: case 0x009A: case 0x009B:
+        case 0x009C: case 0x009D: case 0x009E: case 0x009F:
+            value = gba_wave_read_ram_byte(&apu->wave,address);
             break;
     }
 
     return value;
 }
+
+
+void gba_apu_write_register_halfword(void* data,uint16_t value,uint16_t address){
+    gba_apu_t* apu = (gba_apu_t*)data;
+
+    if(!apu->enabled && address < 0x0082) return;
+
+    gba_apu_update(apu);
+
+    switch(address){
+        // NR10
+        case 0x0060:
+            gba_square_write_register0(&apu->square1,(value >> 0x00) & 0xFF);
+            break;
+        // NR11 / NR12
+        case 0x0062:
+            gba_square_write_register1(&apu->square1,(value >> 0x00) & 0xFF);
+            gba_square_write_register2(&apu->square1,(value >> 0x08) & 0xFF);
+            break;
+
+        // NR13 / NR14
+        case 0x0064:
+            gba_square_write_register3(&apu->square1,(value >> 0x00) & 0xFF);
+            gba_square_write_register4(&apu->square1,(value >> 0x08) & 0xFF);
+            break;
+        case 0x0066:
+            break;
+
+        // NR21 / NR22
+        case 0x0068:
+            gba_square_write_register1(&apu->square2,(value >> 0x00) & 0xFF);
+            gba_square_write_register2(&apu->square2,(value >> 0x08) & 0xFF);
+            break;
+        case 0x006A:
+            break;
+
+        // NR23 / NR24
+        case 0x006C:
+            gba_square_write_register3(&apu->square2,(value >> 0x00) & 0xFF);
+            gba_square_write_register4(&apu->square2,(value >> 0x08) & 0xFF);
+            break;
+        case 0x006E:
+            break;
+
+        // NR30
+        case 0x0070:
+            gba_wave_write_register0(&apu->wave,(value >> 0x00) & 0xFF);
+            break;
+        // NR31 / NR32
+        case 0x0072:
+            gba_wave_write_register1(&apu->wave,(value >> 0x00) & 0xFF);
+            gba_wave_write_register2(&apu->wave,(value >> 0x08) & 0xFF);
+            break;
+
+        // NR33 / NR34
+        case 0x0074:
+            gba_wave_write_register3(&apu->wave,(value >> 0x00) & 0xFF);
+            gba_wave_write_register4(&apu->wave,(value >> 0x08) & 0xFF);
+            break;
+        case 0x0076:
+            break;
+
+        // NR41 / NR42
+        case 0x0078:
+            gba_noise_write_register1(&apu->noise,(value >> 0x00) & 0xFF);
+            gba_noise_write_register2(&apu->noise,(value >> 0x08) & 0xFF);
+            break;
+        case 0x007A:
+            break;
+
+        // NR43 / NR44
+        case 0x007C:
+            gba_noise_write_register3(&apu->noise,(value >> 0x00) & 0xFF);
+            gba_noise_write_register4(&apu->noise,(value >> 0x08) & 0xFF);
+            break;
+        case 0x007E:
+            break;
+
+        // NR50 / NR51
+        case 0x0080:
+            gba_apu_write_psg_master_volume(apu,(value >> 0x00) & 0xFF);
+            gba_apu_write_psg_panning(apu,(value >> 0x08) & 0xFF);
+            break;
+        // Control Mixing / PCM Control
+        case 0x0082:
+            gba_apu_write_control_mixing(apu,(value >> 0x00) & 0xFF);
+            gba_apu_write_pcm_control(apu,(value >> 0x08) & 0xFF);
+            break;
+
+        // NR52
+        case 0x0084:
+            gba_apu_write_control(apu,(value >> 0x00) & 0xFF);
+            break;
+        case 0x0086:
+            break;
+
+        // PWM Control
+        case 0x0088:
+            apu->bias = value & 0x3FE;
+            apu->sampling_rate = (value >> 0x0E) & 0x03;
+            break;
+        case 0x008A:
+            break;
+
+        //Wave RAM
+        case 0x0090: case 0x0092:
+        case 0x0094: case 0x0096:
+        case 0x0098: case 0x009A:
+        case 0x009C: case 0x009E:
+            gba_wave_write_ram_halfword(&apu->wave,value,address);
+            break;
+
+        // PCM1 FIFO
+        case 0x00A0: case 0x00A2:
+            if(apu->enabled){
+                gba_pcm_fifo_push(&apu->pcm1,(value >> 0x00) & 0xFF);
+                gba_pcm_fifo_push(&apu->pcm1,(value >> 0x08) & 0xFF);
+            }
+            break;
+
+        // PCM2 FIFO
+        case 0x00A4: case 0x00A6:
+            if(apu->enabled){
+                gba_pcm_fifo_push(&apu->pcm2,(value >> 0x00) & 0xFF);
+                gba_pcm_fifo_push(&apu->pcm2,(value >> 0x08) & 0xFF);
+            }
+            break;
+    }
+}
+
+uint16_t gba_apu_read_register_halfword(void* data,uint16_t address){
+    gba_apu_t* apu = (gba_apu_t*)data;
+
+    gba_apu_update(apu);
+
+    uint16_t value = apu->gba->memory.bus.v >> ((address & 0x02) << 0x03);
+
+    switch(address){
+        // NR10
+        case 0x0060: value = gba_square_read_register0(&apu->square1); break;
+        // NR11 / NR12
+        case 0x0062:
+            value = (
+                (gba_square_read_register1(&apu->square1) << 0x00) |
+                (gba_square_read_register2(&apu->square1) << 0x08)
+            );
+            break;
+
+        // NR13 / NR14
+        case 0x0064: value = gba_square_read_register4(&apu->square1) << 0x08; break;
+        case 0x0066: value = 0x00; break;
+
+        // NR21 / NR22
+        case 0x0068:
+            value = (
+                (gba_square_read_register1(&apu->square2) << 0x00) |
+                (gba_square_read_register2(&apu->square2) << 0x08)
+            );
+            break;
+        case 0x006A: value = 0x00; break;
+
+        // NR23 / NR24
+        case 0x006C: value = gba_square_read_register4(&apu->square2) << 0x08; break;
+        case 0x006E: value = 0x00; break;
+
+        // NR30
+        case 0x0070: value = gba_wave_read_register0(&apu->wave); break;
+        // NR31 / NR32
+        case 0x0072: value = gba_wave_read_register2(&apu->wave) << 0x08; break;
+
+        // NR33 / NR34
+        case 0x0074: value = gba_wave_read_register4(&apu->wave) << 0x08; break;
+        case 0x0076: value = 0x00; break;
+
+        // NR41 / NR42
+        case 0x0078: value = gba_noise_read_register2(&apu->noise) << 0x08; break;
+        case 0x007A: value = 0x00; break;
+
+        // NR43 / NR44
+        case 0x007C:
+            value = (
+                (gba_noise_read_register3(&apu->noise) << 0x00) |
+                (gba_noise_read_register4(&apu->noise) << 0x08)
+            );
+            break;
+        case 0x007E: value = 0x00; break;
+
+        // NR50 / NR51
+        case 0x0080:
+            value = (
+                (gba_apu_read_psg_master_volume(apu) << 0x00) |
+                (gba_apu_read_psg_panning(apu) << 0x08)
+            );
+            break;
+        // Control Mixing / PCM Control
+        case 0x0082:
+            value = (
+                (gba_apu_read_control_mixing(apu) << 0x00) |
+                (gba_apu_read_pcm_control(apu) << 0x08)
+            );
+            break;
+
+        // NR52
+        case 0x0084: value = gba_apu_read_control(apu); break;
+        case 0x0086: value = 0x00; break;
+
+
+        // PWM Control
+        case 0x0088: value = ((apu->sampling_rate & 0x03) << 0x0E) | (apu->bias & 0x3FE); break;
+        case 0x008A: value = 0x00; break;
+
+        //Wave RAM
+        case 0x0090: case 0x0092:
+        case 0x0094: case 0x0096:
+        case 0x0098: case 0x009A:
+        case 0x009C: case 0x009E:
+            value = gba_wave_read_ram_halfword(&apu->wave,address);
+            break;
+    }
+
+    return value;
+}
+
+
+void gba_apu_write_register_word(void* data,uint32_t value,uint16_t address){
+    gba_apu_t* apu = (gba_apu_t*)data;
+
+    if(!apu->enabled && address < 0x0080) return;
+
+    gba_apu_update(apu);
+
+    switch(address){
+        // NR10 / NR11 / NR12
+        case 0x0060:
+            gba_square_write_register0(&apu->square1,(value >> 0x00) & 0xFF);
+            gba_square_write_register1(&apu->square1,(value >> 0x10) & 0xFF);
+            gba_square_write_register2(&apu->square1,(value >> 0x18) & 0xFF);
+            break;
+
+        // NR13 / NR14
+        case 0x0064:
+            gba_square_write_register3(&apu->square1,(value >> 0x00) & 0xFF);
+            gba_square_write_register4(&apu->square1,(value >> 0x08) & 0xFF);
+            break;
+
+        // NR21 / NR22
+        case 0x0068:
+            gba_square_write_register1(&apu->square2,(value >> 0x00) & 0xFF);
+            gba_square_write_register2(&apu->square2,(value >> 0x08) & 0xFF);
+            break;
+
+        // NR23 / NR24
+        case 0x006C:
+            gba_square_write_register3(&apu->square2,(value >> 0x00) & 0xFF);
+            gba_square_write_register4(&apu->square2,(value >> 0x08) & 0xFF);
+            break;
+
+        // NR30 / NR31 / NR32
+        case 0x0070:
+            gba_wave_write_register0(&apu->wave,(value >> 0x00) & 0xFF);
+            gba_wave_write_register1(&apu->wave,(value >> 0x10) & 0xFF);
+            gba_wave_write_register2(&apu->wave,(value >> 0x18) & 0xFF);
+            break;
+
+        // NR33 / NR34
+        case 0x0074:
+            gba_wave_write_register3(&apu->wave,(value >> 0x00) & 0xFF);
+            gba_wave_write_register4(&apu->wave,(value >> 0x08) & 0xFF);
+            break;
+
+        // NR41 / NR42
+        case 0x0078:
+            gba_noise_write_register1(&apu->noise,(value >> 0x00) & 0xFF);
+            gba_noise_write_register2(&apu->noise,(value >> 0x08) & 0xFF);
+            break;
+
+        // NR43 / NR44
+        case 0x007C:
+            gba_noise_write_register3(&apu->noise,(value >> 0x00) & 0xFF);
+            gba_noise_write_register4(&apu->noise,(value >> 0x08) & 0xFF);
+            break;
+
+        // NR50 / NR51 / Control Mixing / PCM Control
+        case 0x0080:
+            if(apu->enabled){
+                gba_apu_write_psg_master_volume(apu,(value >> 0x00) & 0xFF);
+                gba_apu_write_psg_panning(apu,(value >> 0x08) & 0xFF);
+            }
+            gba_apu_write_control_mixing(apu,(value >> 0x10) & 0xFF);
+            gba_apu_write_pcm_control(apu,(value >> 0x18) & 0xFF);
+            break;
+
+        // NR52
+        case 0x0084:
+            gba_apu_write_control(apu,(value >> 0x00) & 0xFF);
+            break;
+
+        // PWM Control
+        case 0x0088:
+            apu->bias = value & 0x3FE;
+            apu->sampling_rate = (value >> 0x0E) & 0x03;
+            break;
+
+        //Wave RAM
+        case 0x0090:
+        case 0x0094:
+        case 0x0098:
+        case 0x009C:
+            gba_wave_write_ram_word(&apu->wave,value,address);
+            break;
+
+        // PCM1 FIFO
+        case 0x00A0:
+            if(apu->enabled){
+                gba_pcm_fifo_push(&apu->pcm1,(value >> 0x00) & 0xFF);
+                gba_pcm_fifo_push(&apu->pcm1,(value >> 0x08) & 0xFF);
+                gba_pcm_fifo_push(&apu->pcm1,(value >> 0x10) & 0xFF);
+                gba_pcm_fifo_push(&apu->pcm1,(value >> 0x18) & 0xFF);
+            }
+            break;
+
+        // PCM2 FIFO
+        case 0x00A4:
+            if(apu->enabled){
+                gba_pcm_fifo_push(&apu->pcm2,(value >> 0x00) & 0xFF);
+                gba_pcm_fifo_push(&apu->pcm2,(value >> 0x08) & 0xFF);
+                gba_pcm_fifo_push(&apu->pcm2,(value >> 0x10) & 0xFF);
+                gba_pcm_fifo_push(&apu->pcm2,(value >> 0x18) & 0xFF);
+            }
+            break;
+    }
+}
+
+uint32_t gba_apu_read_register_word(void* data,uint16_t address){
+    gba_apu_t* apu = (gba_apu_t*)data;
+
+    gba_apu_update(apu);
+
+    uint32_t value = apu->gba->memory.bus.v;
+
+    switch(address){
+        // NR10 / NR11 / NR12
+        case 0x0060:
+            value = (
+                (gba_square_read_register0(&apu->square1) << 0x00) |
+                (gba_square_read_register1(&apu->square1) << 0x10) |
+                (gba_square_read_register2(&apu->square1) << 0x18)
+            );
+            break;
+
+        // NR13 / NR14
+        case 0x0064: value = gba_square_read_register4(&apu->square1) << 0x08; break;
+
+        // NR21 / NR22
+        case 0x0068:
+            value = (
+                (gba_square_read_register1(&apu->square2) << 0x00) |
+                (gba_square_read_register2(&apu->square2) << 0x08)
+            );
+            break;
+
+        // NR23 / NR24
+        case 0x006C: value = gba_square_read_register4(&apu->square2) << 0x08; break;
+
+        // NR30 / NR31 / NR32
+        case 0x0070:
+            value = (
+                (gba_wave_read_register0(&apu->wave) << 0x00) |
+                (gba_wave_read_register2(&apu->wave) << 0x18)
+            );
+            break;
+
+        // NR33 / NR34
+        case 0x0074: value = gba_wave_read_register4(&apu->wave) << 0x08; break;
+
+        // NR41 / NR42
+        case 0x0078: value = gba_noise_read_register2(&apu->noise) << 0x08; break;
+
+        // NR43 / NR44
+        case 0x007C:
+            value = (
+                (gba_noise_read_register3(&apu->noise) << 0x00) |
+                (gba_noise_read_register4(&apu->noise) << 0x08)
+            );
+            break;
+
+        // NR50 / NR51 / Control Mixing / PCM Control
+        case 0x0080:
+            value = (
+                (gba_apu_read_psg_master_volume(apu) << 0x00) |
+                (gba_apu_read_psg_panning(apu) << 0x08) |
+                (gba_apu_read_control_mixing(apu) << 0x10) |
+                (gba_apu_read_pcm_control(apu) << 0x18)
+            );
+            break;
+
+        // NR52
+        case 0x0084: value = gba_apu_read_control(apu); break;
+
+
+        // PWM Control
+        case 0x0088: value = ((apu->sampling_rate & 0x03) << 0x0E) | (apu->bias & 0x3FE); break;
+
+        //Wave RAM
+        case 0x0090:
+        case 0x0094:
+        case 0x0098:
+        case 0x009C:
+            value = gba_wave_read_ram_word(&apu->wave,address);
+            break;
+    }
+
+    return value;
+}
+
 
 
 void gba_envelope_write(gba_envelope_t* envelope,uint8_t value,bool *channel_enabled){
@@ -936,6 +1379,48 @@ uint8_t gba_wave_read_register4(gba_wave_t* wave){
 }
 
 
+void gba_wave_write_ram_byte(gba_wave_t* wave,uint8_t value,uint16_t address){
+    uint8_t index = (!wave->bank << 0x04) | (address & 0x0F);
+    wave->ram[index] = value;
+}
+
+uint8_t gba_wave_read_ram_byte(gba_wave_t* wave,uint16_t address){
+    uint8_t index = (!wave->bank << 0x04) | (address & 0x0F);
+    return wave->ram[index];
+}
+
+
+void gba_wave_write_ram_halfword(gba_wave_t* wave,uint16_t value,uint16_t address){
+    uint8_t index = (!wave->bank << 0x04) | (address & 0x0E);
+    wave->ram[index | 0x00] = (value >> 0x00) & 0xFF;
+    wave->ram[index | 0x01] = (value >> 0x08) & 0xFF;
+}
+
+uint16_t gba_wave_read_ram_halfword(gba_wave_t* wave,uint16_t address){
+    uint8_t index = (!wave->bank << 0x04) | (address & 0x0E);
+    return (wave->ram[index | 0x01] << 0x08) | (wave->ram[index | 0x00] << 0x00);
+}
+
+
+void gba_wave_write_ram_word(gba_wave_t* wave,uint32_t value,uint16_t address){
+    uint8_t index = (!wave->bank << 0x04) | (address & 0x0C);
+    wave->ram[index | 0x00] = (value >> 0x00) & 0xFF;
+    wave->ram[index | 0x01] = (value >> 0x08) & 0xFF;
+    wave->ram[index | 0x02] = (value >> 0x10) & 0xFF;
+    wave->ram[index | 0x03] = (value >> 0x18) & 0xFF;
+}
+
+uint32_t gba_wave_read_ram_word(gba_wave_t* wave,uint16_t address){
+    uint8_t index = (!wave->bank << 0x04) | (address & 0x0C);
+    return (
+        (wave->ram[index | 0x00] << 0x00) |
+        (wave->ram[index | 0x01] << 0x08) |
+        (wave->ram[index | 0x02] << 0x10) |
+        (wave->ram[index | 0x03] << 0x18)
+    );
+}
+
+
 void gba_wave_update_output(gba_wave_t* wave){
     if(wave->enabled){
         if(wave->force_volume){
@@ -1166,7 +1651,7 @@ void gba_apu_reset(gba_apu_t* apu,bool hardware){
         apu->pcm1_volume = 0x00;
         apu->pcm2_volume = 0x00;
 
-        apu->bias.v = 0x00;
+        apu->bias = 0x00;
 
         apu->sampling_rate = 0x00;
         apu->sample_period = 0x200 >> apu->sampling_rate;

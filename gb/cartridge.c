@@ -142,22 +142,7 @@ void gb_cartridge_load_ram(gb_t* gb,const char* path){
 
     if(!cartridge->ram_length || !cartridge->ram_has_battery) return;
 
-    FILE* file = fopen(path,"rb");
-    if(!file){
-        emu_printf_errno(fopen);
-        goto end;    
-    }
-
-    fseek(file,0,SEEK_END);
-    size_t len = ftell(file);
-    fseek(file,0,SEEK_SET);
-
-    if(len != cartridge->ram_length) goto end;
-
-    fread(cartridge->ram,1,cartridge->ram_length,file);
-
-    end:
-    if(file != NULL) fclose(file);
+    load_save_file(path,cartridge->ram,cartridge->ram_length);
 }
 
 

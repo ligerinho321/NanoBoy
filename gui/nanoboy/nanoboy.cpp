@@ -59,6 +59,7 @@ nanoboy_t::~nanoboy_t(){
     save_imgui_ini_settings();
 
     input_settings.uninit();
+    savestate.uninit();
 
     ImGui_ImplSDLRenderer2_Shutdown();
     ImGui_ImplSDL2_Shutdown();

@@ -57,17 +57,17 @@ typedef struct _gba_ppu_bg_control_t {
 } gba_ppu_bg_control_t;
 
 typedef struct _gba_ppu_bg_scroll_t {
-    gba_halfword_t x;
-    gba_halfword_t y;
+    uint16_t x;
+    uint16_t y;
 } gba_ppu_bg_scroll_t;
 
 typedef struct _gba_ppu_affine_t {
-    gba_halfword_t dx;
-    gba_halfword_t dmx;
-    gba_halfword_t dy;
-    gba_halfword_t dmy;
-    gba_word_t x;
-    gba_word_t y;
+    uint16_t dx;
+    uint16_t dmx;
+    uint16_t dy;
+    uint16_t dmy;
+    uint32_t x;
+    uint32_t y;
     int32_t latch_x;
     int32_t latch_y;
 } gba_ppu_affine_t;
@@ -83,27 +83,6 @@ typedef struct _gba_ppu_mosaic_size_t {
     uint8_t width : 4;
     uint8_t height : 4;
 } gba_ppu_mosaic_size_t;
-
-typedef union _gba_ppu_special_effect_t {
-    struct{
-        bool bg0_first_target : 1;
-        bool bg1_first_target : 1;
-        bool bg2_first_target : 1;
-        bool bg3_first_target : 1;
-        bool obj_first_target : 1;
-        bool bd_first_target : 1;
-        uint8_t mode : 2;
-        bool bg0_second_target : 1;
-        bool bg1_second_target : 1;
-        bool bg2_second_target : 1;
-        bool bg3_second_target : 1;
-        bool obj_second_target : 1;
-        bool bd_second_target : 1;
-        uint8_t unused : 2;
-    };
-    uint8_t b[2];
-    uint16_t v;
-} gba_ppu_special_effect_t;
 
 typedef struct _gba_ppu_ev_t {
     uint8_t a;
@@ -155,7 +134,7 @@ typedef struct _gba_ppu_t {
     gba_ppu_mosaic_size_t bg_mosaic_size;
     gba_ppu_mosaic_size_t obj_mosaic_size;
 
-    gba_ppu_special_effect_t special_effect;
+    uint16_t special_effect;
     gba_ppu_ev_t ev;
 
     uint8_t cram[gba_cram_length];
@@ -177,6 +156,8 @@ typedef struct _gba_ppu_t {
 
     uint64_t frame_count;
 
+    gba_io_descriptor_t register_descriptor;
+
     gba_ppu_handler_t* handlers;
 } gba_ppu_t;
 
@@ -195,35 +176,15 @@ void gba_ppu_hblank(gba_ppu_t* ppu);
 void gba_ppu_end_scanline(gba_ppu_t* ppu);
 void gba_ppu_scanline_match(gba_ppu_t* ppu);
 
-void gba_ppu_write_register_raw(gba_ppu_t* ppu,uint8_t value,uint32_t address);
-uint8_t gba_ppu_read_register_raw(gba_ppu_t* ppu,uint32_t address);
 
+void gba_ppu_write_register_byte(void* data,uint8_t value,uint16_t address);
+uint8_t gba_ppu_read_register_byte(void* data,uint16_t address);
 
-void gba_ppu_write_cram_byte(gba_ppu_t* ppu,uint8_t value,uint32_t address);
-gba_word_t gba_ppu_read_cram_byte(gba_ppu_t* ppu,uint32_t address);
+void gba_ppu_write_register_halfword(void* data,uint16_t value,uint16_t address);
+uint16_t gba_ppu_read_register_halfword(void* data,uint16_t address);
 
-void gba_ppu_write_cram_halfword(gba_ppu_t* ppu,gba_halfword_t value,uint32_t address);
-gba_word_t gba_ppu_read_cram_halfword(gba_ppu_t* ppu,uint32_t address);
-
-void gba_ppu_write_cram_word(gba_ppu_t* ppu,gba_word_t value,uint32_t address);
-gba_word_t gba_ppu_read_cram_word(gba_ppu_t* ppu,uint32_t address);
-
-
-void gba_ppu_write_vram_byte(gba_ppu_t* ppu,uint8_t value,uint32_t address);
-gba_word_t gba_ppu_read_vram_byte(gba_ppu_t* ppu,uint32_t address);
-
-void gba_ppu_write_vram_halfword(gba_ppu_t* ppu,gba_halfword_t value,uint32_t address);
-gba_word_t gba_ppu_read_vram_halfword(gba_ppu_t* ppu,uint32_t address);
-
-void gba_ppu_write_vram_word(gba_ppu_t* ppu,gba_word_t value,uint32_t address);
-gba_word_t gba_ppu_read_vram_word(gba_ppu_t* ppu,uint32_t address);
-
-
-void gba_ppu_write_oam_byte(gba_ppu_t* ppu,uint8_t value,uint32_t address);
-void gba_ppu_write_oam_halfword(gba_ppu_t* ppu,gba_halfword_t value,uint32_t address);
-void gba_ppu_write_oam_word(gba_ppu_t* ppu,gba_word_t value,uint32_t address);
-
-gba_word_t gba_ppu_read_oam(gba_ppu_t* ppu,uint32_t address);
+void gba_ppu_write_register_word(void* data,uint32_t value,uint16_t address);
+uint32_t gba_ppu_read_register_word(void* data,uint16_t address);
 
 
 void gba_ppu_reset(gba_ppu_t* ppu);

@@ -12,17 +12,20 @@ typedef struct _gba_timer_control_t{
 typedef struct _gba_timer_counter_t {
     uint64_t start_cycle;
 
-    gba_halfword_t pending_reload_value;
+    uint16_t pending_reload_value;
     uint8_t pending_control;
 
-    gba_halfword_t value;
+    uint16_t value;
     uint16_t reload_value;
     gba_timer_control_t control;
 } gba_timer_counter_t;
 
 typedef struct _gba_timer_t {
     gba_t* gba;
+    
     gba_timer_counter_t counter[4];
+
+    gba_io_descriptor_t register_descriptor;
 } gba_timer_t;
 
 #ifdef __cplusplus
@@ -39,8 +42,14 @@ void gba_timer_load_pending_value(gba_timer_t* timer,int index);
 void gba_timer_write_pending_reload_value(gba_timer_t* timer,int index);
 void gba_timer_write_pending_control(gba_timer_t* timer,int index);
 
-void gba_timer_write_register_raw(gba_timer_t* timer,uint8_t value,uint32_t address);
-uint8_t gba_timer_read_register_raw(gba_timer_t* timer,uint32_t address);
+void gba_timer_write_register_byte(void* data,uint8_t value,uint16_t address);
+uint8_t gba_timer_read_register_byte(void* data,uint16_t address);
+
+void gba_timer_write_register_halfword(void* data,uint16_t value,uint16_t address);
+uint16_t gba_timer_read_register_halfword(void* data,uint16_t address);
+
+void gba_timer_write_register_word(void* data,uint32_t value,uint16_t address);
+uint32_t gba_timer_read_register_word(void* data,uint16_t address);
 
 void gba_timer_reset(gba_timer_t* timer);
 

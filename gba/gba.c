@@ -30,6 +30,21 @@ gba_t* gba_new(){
     frame_timer_init(&gba->frame_timer);
     gba_breakpoint_manager_init(&gba->breakpoint_manager,gba);
 
+    gba->register_descriptor = (gba_io_descriptor_t){
+        .write_byte = gba_write_register_byte,
+        .read_byte = gba_read_register_byte,
+
+        .write_halfword = gba_write_register_halfword,
+        .read_halfword = gba_read_register_halfword,
+
+        .write_word = gba_write_register_word,
+        .read_word = gba_read_register_word,
+
+        .data = gba
+    };
+
+    gba_memory_init_io(&gba->memory);
+    
     return gba;
 }
 
@@ -143,6 +158,264 @@ void gba_execute_step_frame(gba_t* gba){
     while(frame == gba->ppu.frame_count){
         gba_cpu_execute(cpu);
     }
+}
+
+
+void gba_write_register_byte(void* data,uint8_t value,uint16_t address){
+    gba_t* gba = (gba_t*)data;
+
+    switch(address){
+        // Interrupt Enable
+        case 0x0200:{
+            gba->interrupt.pending_enable = (gba->interrupt.pending_enable & 0x3F00) | value;
+            gba_schedule_add(gba,gba_event_interrupt_update_register,gba->cycle + 1);
+            break;
+        }
+        case 0x0201:{
+            gba->interrupt.pending_enable = ((value & 0x3F) << 0x08) | (gba->interrupt.pending_enable & 0xFF);
+            gba_schedule_add(gba,gba_event_interrupt_update_register,gba->cycle + 1);
+            break;
+        }
+        // Interrupt Flag
+        case 0x0202:{
+            gba->interrupt.pending_flag &= ~value;
+            gba_schedule_add(gba,gba_event_interrupt_update_register,gba->cycle + 1);
+            break;
+        }
+        case 0x0203:{
+            gba->interrupt.pending_flag &= ~((value & 0x3F) << 0x08);
+            gba_schedule_add(gba,gba_event_interrupt_update_register,gba->cycle + 1);
+            break;
+        }
+
+        // WaitState Control
+        case 0x0204: gba_memory_write_waitstate_control_lsb(&gba->memory,value); break;
+        case 0x0205: gba_memory_write_waitstate_control_msb(&gba->memory,value); break;
+        case 0x0206: break;
+        case 0x0207: break;
+
+        // Interrupt Master Enable
+        case 0x0208:{
+            gba->interrupt.pending_master_enabled = (value & 0x01) != 0x00;
+            gba_schedule_add(gba,gba_event_interrupt_update_register,gba->cycle + 1);
+            break;
+        }
+        case 0x0209: break;
+        case 0x020A: break;
+        case 0x020B: break;
+
+        // Post Boot
+        case 0x0300:
+            if(gba->cpu.r[15] < gba_boot_length){
+                gba->memory.post_boot |= (value & 0x01) != 0;
+            }
+            break;
+        // Low Power Mode Control
+        case 0x0301:
+            if(gba->cpu.r[15] < gba_boot_length){
+                if(value & 0x80){
+                    printf("Start STOP\n");
+                }
+                else{
+                    gba->cpu.halted = true;
+                }
+            }
+            break;
+        case 0x0302: break;
+        case 0x0303: break;
+    }
+}
+
+uint8_t gba_read_register_byte(void* data,uint16_t address){
+    gba_t* gba = (gba_t*)data;
+
+    uint8_t value = gba->memory.bus.b[address & 0x03];
+
+    switch(address){
+        // Interrupt Enable
+        case 0x0200: value = (gba->interrupt.enable >> 0x00) & 0xFF; break;
+        case 0x0201: value = (gba->interrupt.enable >> 0x08) & 0x3F; break;
+        // Interrupt Flag
+        case 0x0202: value = (gba->interrupt.flag >> 0x00) & 0xFF; break;
+        case 0x0203: value = (gba->interrupt.flag >> 0x08) & 0x3F; break;
+
+        // WaitState Control
+        case 0x0204: value = gba_memory_read_waitstate_control_lsb(&gba->memory); break;
+        case 0x0205: value = gba_memory_read_waitstate_control_msb(&gba->memory); break;
+        case 0x0206: value = 0x00; break;
+        case 0x0207: value = 0x00; break;
+
+        // Interrupt Master Enable
+        case 0x0208: value = gba->interrupt.master_enabled; break;
+        case 0x0209: value = 0x00; break;
+        case 0x020A: value = 0x00; break;
+        case 0x020B: value = 0x00; break;
+
+        // Post Boot
+        case 0x0300: value = gba->memory.post_boot; break;
+        // Low Power Mode Control
+        case 0x0301: value = 0x00; break;
+        case 0x0302: value = 0x00; break;
+        case 0x0303: value = 0x00; break;
+    }
+
+    return value;
+}
+
+
+void gba_write_register_halfword(void* data,uint16_t value,uint16_t address){
+    gba_t* gba = (gba_t*)data;
+
+    switch(address){
+        // Interrupt Enable
+        case 0x0200:
+            gba->interrupt.pending_enable = value & 0x3FFF;
+            gba_schedule_add(gba,gba_event_interrupt_update_register,gba->cycle + 1);
+            break;
+        // Interrupt Flag
+        case 0x0202:
+            gba->interrupt.pending_flag &= ~(value & 0x3FFF);
+            gba_schedule_add(gba,gba_event_interrupt_update_register,gba->cycle + 1);
+            break;
+
+        // WaitState Control
+        case 0x0204:
+            gba_memory_write_waitstate_control_lsb(&gba->memory,(value >> 0x00) & 0xFF);
+            gba_memory_write_waitstate_control_msb(&gba->memory,(value >> 0x08) & 0xFF);
+            break;
+        case 0x0206:
+            break;
+
+        // Interrupt Master Enable
+        case 0x0208:
+            gba->interrupt.pending_master_enabled = (value & 0x01) != 0x00;
+            gba_schedule_add(gba,gba_event_interrupt_update_register,gba->cycle + 1);
+            break;
+        case 0x020A:
+            break;
+
+        // Post Boot / Low Power Mode Control
+        case 0x0300:
+            if(gba->cpu.r[15] < gba_boot_length){
+
+                gba->memory.post_boot |= (value & 0x0001) != 0;
+    
+                if(value & 0x8000){
+                    printf("Start STOP\n");
+                }
+                else{
+                    gba->cpu.halted = true;
+                }
+            }
+            break;
+        case 0x0302:
+            break;
+    }
+}
+
+uint16_t gba_read_register_halfword(void* data,uint16_t address){
+    gba_t* gba = (gba_t*)data;
+
+    uint16_t value = gba->memory.bus.v >> ((address & 0x02) << 0x03);
+
+    switch(address){
+        // Interrupt Enable
+        case 0x0200: value = gba->interrupt.enable & 0x3FFF; break;
+        // Interrupt Flag
+        case 0x0202: value = gba->interrupt.flag & 0x3FFF; break;
+
+        // WaitState Control
+        case 0x0204:
+            value = (
+                (gba_memory_read_waitstate_control_lsb(&gba->memory) << 0x00) |
+                (gba_memory_read_waitstate_control_msb(&gba->memory) << 0x08)
+            );
+            break;
+        case 0x0206: value = 0x00; break;
+
+        // Interrupt Master Enable
+        case 0x0208: value = gba->interrupt.master_enabled; break;
+        case 0x020A: value = 0x00; break;
+
+        // Post Boot / Low Power Mode Control
+        case 0x0300: value = gba->memory.post_boot; break;
+        case 0x0302: value = 0x00; break;
+    }
+
+    return value;
+}
+
+
+void gba_write_register_word(void* data,uint32_t value,uint16_t address){
+    gba_t* gba = (gba_t*)data;
+
+    switch(address){
+        // Interrupt Enable / Interrupt Flag
+        case 0x0200:
+            gba->interrupt.pending_enable = ((value >> 0x00) & 0x3FFF);
+            gba->interrupt.pending_flag &= ~((value >> 0x10) & 0x3FFF);
+            gba_schedule_add(gba,gba_event_interrupt_update_register,gba->cycle + 1);
+            break;
+
+        // WaitState Control
+        case 0x0204:
+            gba_memory_write_waitstate_control_lsb(&gba->memory,(value >> 0x00) & 0xFF);
+            gba_memory_write_waitstate_control_msb(&gba->memory,(value >> 0x08) & 0xFF);
+            break;
+
+        // Interrupt Master Enable
+        case 0x0208:
+            gba->interrupt.pending_master_enabled = (value & 0x01) != 0x00;
+            gba_schedule_add(gba,gba_event_interrupt_update_register,gba->cycle + 1);
+            break;
+
+        // Post Boot / Low Power Mode Control
+        case 0x0300:
+            if(gba->cpu.r[15] < gba_boot_length){
+
+                gba->memory.post_boot |= (value & 0x0001) != 0;
+    
+                if(value & 0x8000){
+                    printf("Start STOP\n");
+                }
+                else{
+                    gba->cpu.halted = true;
+                }
+            }
+            break;
+    }
+}
+
+uint32_t gba_read_register_word(void* data,uint16_t address){
+    gba_t* gba = (gba_t*)data;
+
+    uint32_t value = gba->memory.bus.v;
+
+    switch(address){
+        // Interrupt Enable / Interrupt Flag
+        case 0x0200:
+            value = (
+                ((gba->interrupt.enable & 0x3FFF) << 0x00) |
+                ((gba->interrupt.flag & 0x3FFF) << 0x10)
+            );
+            break;
+
+        // WaitState Control
+        case 0x0204:
+            value = (
+                (gba_memory_read_waitstate_control_lsb(&gba->memory) << 0x00) |
+                (gba_memory_read_waitstate_control_msb(&gba->memory) << 0x08)
+            );
+            break;
+
+        // Interrupt Master Enable
+        case 0x0208: value = gba->interrupt.master_enabled; break;
+
+        // Post Boot / Low Power Mode Control
+        case 0x0300: value = gba->memory.post_boot; break;
+    }
+
+    return value;
 }
 
 

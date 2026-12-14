@@ -31,11 +31,9 @@ typedef struct _gba_dma_control_t {
 } gba_dma_control_t;
 
 typedef struct _gba_dma_channel_t {
-    bool pending;
-
-    gba_word_t src_address;
-    gba_word_t dst_address;
-    gba_halfword_t count;
+    uint32_t src_address;
+    uint32_t dst_address;
+    uint16_t count;
     
     uint32_t latch_src_address;
     uint32_t latch_dst_address;
@@ -52,6 +50,9 @@ typedef struct _gba_dma_t {
     gba_dma_channel_t channel[4];
 
     bool running;
+    uint8_t pending;
+
+    gba_io_descriptor_t register_descriptor;
 } gba_dma_t;
 
 #ifdef __cplusplus
@@ -66,8 +67,14 @@ void gba_dma_trigger(gba_dma_t* dma,uint8_t trigger);
 uint64_t gba_dma_execute(gba_dma_t* dma);
 void gba_dma_execute_channel(gba_dma_t* dma,uint8_t index);
 
-void gba_dma_write_register_raw(gba_dma_t* dma,uint8_t value,uint32_t address);
-uint8_t gba_dma_read_register_raw(gba_dma_t* dma,uint32_t address);
+void gba_dma_write_register_byte(void* data,uint8_t value,uint16_t address);
+uint8_t gba_dma_read_register_byte(void* data,uint16_t address);
+
+void gba_dma_write_register_halfword(void* data,uint16_t value,uint16_t address);
+uint16_t gba_dma_read_register_halfword(void* data,uint16_t address);
+
+void gba_dma_write_register_word(void* data,uint32_t value,uint16_t address);
+uint32_t gba_dma_read_register_word(void* data,uint16_t address);
 
 void gba_dma_reset(gba_dma_t* dma);
 

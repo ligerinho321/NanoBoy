@@ -67,17 +67,17 @@ size_t gba_memory_type_absolute_address(gba_t* gba,uint8_t memory_type,uint32_t 
         case gba_memory_cpu_type:
             return relative_address;
         case gba_memory_bios_type:
-            return relative_address & gba_boot_address_mask;
+            return relative_address & (gba_boot_length - 1);
         case gba_memory_ewram_type:
-            return relative_address & gba_ewram_address_mask;
+            return relative_address & (gba_ewram_length - 1);
         case gba_memory_iwram_type:
-            return relative_address & gba_iwram_address_mask;
+            return relative_address & (gba_iwram_length - 1);
         case gba_memory_cram_type:
-            return relative_address & gba_cram_address_mask;
+            return relative_address & (gba_cram_length - 1);
         case gba_memory_vram_type:
-            return relative_address & gba_vram_address_mask;
+            return relative_address & 0x1FFFF;
         case gba_memory_oam_type:
-            return relative_address & gba_oam_address_mask;
+            return relative_address & (gba_oam_length - 1);
         case gba_memory_rom_type:
             relative_address &= gba_cartridge_rom_address_mask;
             if(relative_address < gba->cartridge.rom_length){

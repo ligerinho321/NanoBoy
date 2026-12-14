@@ -41,17 +41,17 @@ private:
         bool priority = false;
 
         object_t() = default;
-
-        ~object_t(){
-            if(texture != nullptr){
-                SDL_DestroyTexture(texture);
-            }
-        }
         
         void init(uint8_t _index,SDL_Renderer* renderer){
             texture = SDL_CreateTexture(renderer,obj_texture_format,texture_access,gb_object_width,gb_object_max_height);
             SDL_SetTextureBlendMode(texture,SDL_BLENDMODE_BLEND);
             index = _index;
+        }
+
+        void uninit(){
+            if(texture != nullptr){
+                SDL_DestroyTexture(texture);
+            }
         }
 
         void clear(){

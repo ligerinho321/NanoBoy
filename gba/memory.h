@@ -35,6 +35,7 @@ typedef struct _gba_memory_control_t {
     uint8_t unknown1 : 4;
 } gba_memory_control_t;
 
+
 typedef struct _gba_memory_t {
     gba_t* gba;
 
@@ -49,8 +50,11 @@ typedef struct _gba_memory_t {
     gba_memory_control_t control;
 
     bool bus_locked;
-    gba_word_t iwram_bus;
+    uint32_t iwram_bus;
     gba_word_t bus;
+
+    gba_io_descriptor_t* io[0x304];
+
 } gba_memory_t;
 
 #ifdef __cplusplus
@@ -58,6 +62,10 @@ extern "C" {
 #endif
 
 void gba_memory_init(gba_memory_t* memory,gba_t* gba);
+
+
+void gba_memory_init_io(gba_memory_t* memory);
+
 
 void gba_memory_write_byte(gba_memory_t* memory,uint8_t value,uint32_t address,uint8_t access);
 uint8_t gba_memory_read_byte(gba_memory_t* memory,uint32_t address,uint8_t access);
@@ -84,35 +92,10 @@ void gba_memory_sram_access(gba_memory_t* memory,uint32_t address,uint8_t access
 
 void gba_memory_update_waitstate_table(gba_memory_t* memory);
 
-
-void gba_memory_write_register_byte(gba_memory_t* memory,uint8_t value,uint32_t address);
-gba_word_t gba_memory_read_register_byte(gba_memory_t* memory,uint32_t address);
-
-void gba_memory_write_register_halfword(gba_memory_t* memory,gba_halfword_t value,uint32_t address);
-gba_word_t gba_memory_read_register_halfword(gba_memory_t* memory,uint32_t address);
-
-void gba_memory_write_register_word(gba_memory_t* memory,gba_word_t value,uint32_t address);
-gba_word_t gba_memory_read_register_word(gba_memory_t* memory,uint32_t address);
-
-
-void gba_memory_write_ewram_byte(gba_memory_t* memory,uint8_t value,uint32_t address);
-gba_word_t gba_memory_read_ewram_byte(gba_memory_t* memory,uint32_t address);
-
-void gba_memory_write_ewram_halfword(gba_memory_t* memory,gba_halfword_t value,uint32_t address);
-gba_word_t gba_memory_read_ewram_halfword(gba_memory_t* memory,uint32_t address);
-
-void gba_memory_write_ewram_word(gba_memory_t* memory,gba_word_t value,uint32_t address);
-gba_word_t gba_memory_read_ewram_word(gba_memory_t* memory,uint32_t address);
-
-
-void gba_memory_write_iwram_byte(gba_memory_t* memory,uint8_t value,uint32_t address);
-gba_word_t gba_memory_read_iwram_byte(gba_memory_t* memory,uint32_t address);
-
-void gba_memory_write_iwram_halfword(gba_memory_t* memory,gba_halfword_t value,uint32_t address);
-gba_word_t gba_memory_read_iwram_halfword(gba_memory_t* memory,uint32_t address);
-
-void gba_memory_write_iwram_word(gba_memory_t* memory,gba_word_t value,uint32_t address);
-gba_word_t gba_memory_read_iwram_word(gba_memory_t* memory,uint32_t address);
+void gba_memory_write_waitstate_control_lsb(gba_memory_t* memory,uint8_t value);
+uint8_t gba_memory_read_waitstate_control_lsb(gba_memory_t* memory);
+void gba_memory_write_waitstate_control_msb(gba_memory_t* memory,uint8_t value);
+uint8_t gba_memory_read_waitstate_control_msb(gba_memory_t* memory);
 
 
 void gba_memory_reset(gba_memory_t* memory);

@@ -35,14 +35,14 @@ typedef struct _gba_irq_fifo_t {
 typedef struct _gba_interrupt_t {
     gba_t* gba;
 
-    gba_halfword_t enable;
-    gba_halfword_t flag;
+    uint16_t enable;
+    uint16_t flag;
     bool master_enabled;
 
     gba_irq_fifo_t fifo;
     
-    gba_halfword_t pending_enable;
-    gba_halfword_t pending_flag;
+    uint16_t pending_enable;
+    uint16_t pending_flag;
     bool pending_master_enabled;
     
     bool pending_irq;

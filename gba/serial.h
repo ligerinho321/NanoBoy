@@ -26,14 +26,14 @@ typedef struct _gba_serial_t {
 
     uint8_t mode;
 
-    gba_halfword_t data[5];
+    uint16_t data[5];
 
-    gba_halfword_t siocnt;
-    gba_halfword_t rcnt;
+    uint16_t siocnt;
+    uint16_t rcnt;
 
     uint8_t joy_bus_control;
-    gba_word_t joy_receive_data;
-    gba_word_t joy_send_data;
+    uint32_t joy_receive_data;
+    uint32_t joy_send_data;
     uint8_t joy_status;
 
     uint8_t uart_send_data;
@@ -43,6 +43,8 @@ typedef struct _gba_serial_t {
 
     uint8_t bits_received;
     uint64_t start_cycle;
+
+    gba_io_descriptor_t register_descriptor;
 } gba_serial_t;
 
 #ifdef __cplusplus
@@ -57,11 +59,14 @@ void gba_serial_fifo_clear(gba_serial_fifo_t* fifo);
 
 void gba_serial_transfer(gba_serial_t* serial);
 
-void gba_serial_write_register1_raw(gba_serial_t* serial,uint8_t value,uint32_t address);
-uint8_t gba_serial_read_register1_raw(gba_serial_t* serial,uint32_t address);
+void gba_serial_write_register_byte(void* data,uint8_t value,uint16_t address);
+uint8_t gba_serial_read_register_byte(void* data,uint16_t address);
 
-void gba_serial_write_register2_raw(gba_serial_t* serial,uint8_t value,uint32_t address);
-uint8_t gba_serial_read_register2_raw(gba_serial_t* serial,uint32_t address);
+void gba_serial_write_register_halfword(void* data,uint16_t value,uint16_t address);
+uint16_t gba_serial_read_register_halfword(void* data,uint16_t address);
+
+void gba_serial_write_register_word(void* data,uint32_t value,uint16_t address);
+uint32_t gba_serial_read_register_word(void* data,uint16_t address);
 
 void gba_serial_reset(gba_serial_t* serial);
 

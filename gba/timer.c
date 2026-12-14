@@ -12,6 +12,19 @@ static const uint32_t gba_prescaler_mask[4] = {
 
 void gba_timer_init(gba_timer_t* timer,gba_t* gba){
     timer->gba = gba;
+
+    timer->register_descriptor = (gba_io_descriptor_t){
+        .write_byte = gba_timer_write_register_byte,
+        .read_byte = gba_timer_read_register_byte,
+
+        .write_halfword = gba_timer_write_register_halfword,
+        .read_halfword = gba_timer_read_register_halfword,
+
+        .write_word = gba_timer_write_register_word,
+        .read_word = gba_timer_read_register_word,
+
+        .data = timer
+    };
 }
 
 
@@ -24,7 +37,7 @@ void gba_timer_schdule_next_overflow(gba_timer_t* timer,int index){
 
     uint8_t shift = gba_timer_shift[counter->control.prescaler];
 
-    uint64_t overflow_cycle = counter->start_cycle + ((0x10000 - counter->value.v) << shift);
+    uint64_t overflow_cycle = counter->start_cycle + ((0x10000 - counter->value) << shift);
 
     gba_schedule_add(timer->gba,gba_event_timer0_overflow + index,overflow_cycle);
 }
@@ -34,7 +47,7 @@ void gba_timer_overflow(gba_timer_t* timer,int index){
 
     counter->start_cycle = timer->gba->cycle;
 
-    counter->value.v = counter->reload_value;
+    counter->value = counter->reload_value;
 
     if(counter->control.irq_enabled){
         gba_interrupt_request(timer->gba,gba_interrupt_timer0_flag << index,0);
@@ -44,7 +57,7 @@ void gba_timer_overflow(gba_timer_t* timer,int index){
 
     if(index < 3){
         gba_timer_counter_t* next = timer->counter + index + 1;
-        if(next->control.enabled && next->control.countup && ++next->value.v == 0){
+        if(next->control.enabled && next->control.countup && ++next->value == 0){
             gba_timer_overflow(timer,index + 1);
         }
     }
@@ -61,7 +74,7 @@ void gba_timer_sync(gba_timer_t* timer,int index){
 
     uint64_t steps = (timer->gba->cycle - counter->start_cycle) >> shift;
 
-    counter->value.v += steps;
+    counter->value += steps;
 
     counter->start_cycle += steps << shift;
 }
@@ -73,7 +86,7 @@ void gba_timer_load_pending_value(gba_timer_t* timer,int index){
 
     gba_timer_counter_t* counter = timer->counter + index;
 
-    counter->value.v = counter->reload_value;
+    counter->value = counter->reload_value;
 
     gba_schedule_remove(timer->gba,gba_event_timer0_load_value + index);
 
@@ -83,7 +96,7 @@ void gba_timer_load_pending_value(gba_timer_t* timer,int index){
 void gba_timer_write_pending_reload_value(gba_timer_t* timer,int index){
     gba_timer_counter_t* counter = timer->counter + index;
 
-    counter->reload_value = counter->pending_reload_value.v;
+    counter->reload_value = counter->pending_reload_value;
 
     gba_schedule_remove(timer->gba,gba_event_timer0_write_reload + index);
 }
@@ -131,22 +144,31 @@ static inline uint8_t gba_timer_read_counter_lsb(gba_timer_counter_t* counter){
 }
 
 
-void gba_timer_write_register_raw(gba_timer_t* timer,uint8_t value,uint32_t address){
+void gba_timer_write_register_byte(void* data,uint8_t value,uint16_t address){
+
+    gba_timer_t* timer = (gba_timer_t*)data;
 
     switch(address){
-    //  TM0CNT_L         TM1CNT_L         TM2CNT_L         TM3CNT_L
-        case 0x04000100: case 0x04000104: case 0x04000108: case 0x0400010C:
-        case 0x04000101: case 0x04000105: case 0x04000109: case 0x0400010D:
+    //  TM0CNT_L     TM1CNT_L     TM2CNT_L     TM3CNT_L
+        case 0x0100: case 0x0104: case 0x0108: case 0x010C:
+        case 0x0101: case 0x0105: case 0x0109: case 0x010D:
         {
             uint8_t index = (address >> 0x02) & 0x03;
             
-            timer->counter[index].pending_reload_value.b[address & 0x01] = value;
+            gba_timer_counter_t* counter = timer->counter + index;
+
+            if(address & 0x01){
+                counter->pending_reload_value = (value << 0x08) | (counter->pending_reload_value & 0xFF);
+            }
+            else{
+                counter->pending_reload_value = (counter->pending_reload_value & 0xFF00) | value;
+            }
 
             gba_schedule_add(timer->gba,gba_event_timer0_write_reload + index,timer->gba->cycle + 1);
             break;
         }
-    //  TM0CNT_H         TM1CNT_H         TM2CNT_H         TM3CNT_H
-        case 0x04000102: case 0x04000106: case 0x0400010A: case 0x0400010E:
+    //  TM0CNT_H     TM1CNT_H     TM2CNT_H     TM3CNT_H
+        case 0x0102: case 0x0106: case 0x010A: case 0x010E:
         {
             uint8_t index = (address >> 0x02) & 0x03;
             
@@ -158,33 +180,142 @@ void gba_timer_write_register_raw(gba_timer_t* timer,uint8_t value,uint32_t addr
     }
 }
 
-uint8_t gba_timer_read_register_raw(gba_timer_t* timer,uint32_t address){
+uint8_t gba_timer_read_register_byte(void* data,uint16_t address){
+
+    gba_timer_t* timer = (gba_timer_t*)data;
 
     uint8_t value = timer->gba->memory.bus.b[address & 0x03];
 
     switch(address){
-    //  TM0CNT_L         TM1CNT_L         TM2CNT_L         TM3CNT_L
-        case 0x04000100: case 0x04000104: case 0x04000108: case 0x0400010C:
-        case 0x04000101: case 0x04000105: case 0x04000109: case 0x0400010D:
+    //  TM0CNT_L     TM1CNT_L     TM2CNT_L     TM3CNT_L
+        case 0x0100: case 0x0104: case 0x0108: case 0x010C:
+        case 0x0101: case 0x0105: case 0x0109: case 0x010D:
         {
             uint8_t index = (address >> 0x02) & 0x03;
             
             gba_timer_sync(timer,index);
 
-            value = timer->counter[index].value.b[address & 0x01];
+            value = (timer->counter[index].value >> ((address & 0x01) << 0x03)) & 0xFF;
 
             gba_timer_schdule_next_overflow(timer,index);
             break;
         }
-    //  TM0CNT_H         TM1CNT_H         TM2CNT_H         TM3CNT_H
-        case 0x04000102: case 0x04000106: case 0x0400010A: case 0x0400010E:
+    //  TM0CNT_H     TM1CNT_H     TM2CNT_H     TM3CNT_H
+        case 0x0102: case 0x0106: case 0x010A: case 0x010E:
         {
             value = gba_timer_read_counter_lsb(timer->counter + ((address >> 0x02) & 0x03));
             break;
         }
-        case 0x04000103: case 0x04000107: case 0x0400010B: case 0x0400010F:
+        case 0x0103: case 0x0107: case 0x010B: case 0x010F:
         {
             value = 0x00;
+            break;
+        }
+    }
+    
+    return value;
+}
+
+
+void gba_timer_write_register_halfword(void* data,uint16_t value,uint16_t address){
+    gba_timer_t* timer = (gba_timer_t*)data;
+
+    switch(address){
+    //  TM0CNT_L     TM1CNT_L     TM2CNT_L     TM3CNT_L
+        case 0x0100: case 0x0104: case 0x0108: case 0x010C:
+        {
+            uint8_t index = (address >> 0x02) & 0x03;
+
+            timer->counter[index].pending_reload_value = value;
+
+            gba_schedule_add(timer->gba,gba_event_timer0_write_reload + index,timer->gba->cycle + 1);
+            break;
+        }
+    //  TM0CNT_H     TM1CNT_H     TM2CNT_H     TM3CNT_H
+        case 0x0102: case 0x0106: case 0x010A: case 0x010E:
+        {
+            uint8_t index = (address >> 0x02) & 0x03;
+            
+            timer->counter[index].pending_control = (value >> 0x00) & 0xFF;
+
+            gba_schedule_add(timer->gba,gba_event_timer0_write_control + index,timer->gba->cycle + 1);
+            break;
+        }
+    }
+}
+
+uint16_t gba_timer_read_register_halfword(void* data,uint16_t address){
+    gba_timer_t* timer = (gba_timer_t*)data;
+
+    uint16_t value = timer->gba->memory.bus.v >> ((address & 0x02) << 0x03);
+
+    switch(address){
+    //  TM0CNT_L     TM1CNT_L     TM2CNT_L     TM3CNT_L
+        case 0x0100: case 0x0104: case 0x0108: case 0x010C:
+        {
+            uint8_t index = (address >> 0x02) & 0x03;
+            
+            gba_timer_sync(timer,index);
+
+            value = timer->counter[index].value;
+
+            gba_timer_schdule_next_overflow(timer,index);
+            break;
+        }
+    //  TM0CNT_H     TM1CNT_H     TM2CNT_H     TM3CNT_H
+        case 0x0102: case 0x0106: case 0x010A: case 0x010E:
+        {
+            value = gba_timer_read_counter_lsb(timer->counter + ((address >> 0x02) & 0x03));
+            break;
+        }
+    }
+    
+    return value;
+}
+
+
+void gba_timer_write_register_word(void* data,uint32_t value,uint16_t address){
+    gba_timer_t* timer = (gba_timer_t*)data;
+
+    switch(address){
+    //  TM0CNT       TM1CNT       TM2CNT       TM3CNT
+        case 0x0100: case 0x0104: case 0x0108: case 0x010C:
+        {
+            uint8_t index = (address >> 0x02) & 0x03;
+
+            gba_timer_counter_t* counter = timer->counter + index;
+
+            counter->pending_reload_value = (value >> 0x00) & 0xFFFF;
+
+            counter->pending_control = (value >> 0x10) & 0xFF;
+
+            gba_schedule_add(timer->gba,gba_event_timer0_write_reload + index,timer->gba->cycle + 1);
+
+            gba_schedule_add(timer->gba,gba_event_timer0_write_control + index,timer->gba->cycle + 1);
+            break;
+        }
+    }
+}
+
+uint32_t gba_timer_read_register_word(void* data,uint16_t address){
+    gba_timer_t* timer = (gba_timer_t*)data;
+
+    uint32_t value = timer->gba->memory.bus.v;
+
+    switch(address){
+    //  TM0CNT       TM1CNT       TM2CNT       TM3CNT
+        case 0x0100: case 0x0104: case 0x0108: case 0x010C:
+        {
+            uint8_t index = (address >> 0x02) & 0x03;
+            
+            gba_timer_sync(timer,index);
+
+            value = (
+                (timer->counter[index].value << 0x00) |
+                (gba_timer_read_counter_lsb(timer->counter + index) << 0x10)
+            );
+
+            gba_timer_schdule_next_overflow(timer,index);
             break;
         }
     }

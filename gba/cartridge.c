@@ -99,15 +99,65 @@ void gba_cartridge_unload(gba_cartridge_t* cartridge){
 }
 
 
+void gba_cartridge_save_ram(gba_t* gba,const char* path){
+    gba_cartridge_t* cartridge = &gba->cartridge;
+
+    switch(cartridge->backup_type){
+        case gba_cartridge_eeprom_backup:{
+            if(cartridge->eeprom.data && cartridge->eeprom.length){
+                save_file(path,cartridge->eeprom.data,cartridge->eeprom.length);
+            }
+            break;
+        }
+        case gba_cartridge_sram_backup:{
+            save_file(path,cartridge->sram,cartridge->sram_length);
+            break;
+        }
+        case gba_cartridge_flash_backup:
+        case gba_cartridge_flash512_backup:
+        case gba_cartridge_flash1m_backup:{
+            save_file(path,cartridge->flash.data,cartridge->flash.length);
+            break;
+        }
+    }
+}
+
+void gba_cartridge_load_ram(gba_t* gba,const char* path){
+    gba_cartridge_t* cartridge = &gba->cartridge;
+
+    switch(cartridge->backup_type){
+        case gba_cartridge_eeprom_backup:{
+            if(cartridge->eeprom.data && cartridge->eeprom.length){
+                load_save_file(path,cartridge->eeprom.data,cartridge->eeprom.length);
+            }
+            else{
+                gba_eeprom_init(&cartridge->eeprom,path);
+            }
+            break;
+        }
+        case gba_cartridge_sram_backup:{
+            load_save_file(path,cartridge->sram,cartridge->sram_length);
+            break;
+        }
+        case gba_cartridge_flash_backup:
+        case gba_cartridge_flash512_backup:
+        case gba_cartridge_flash1m_backup:{
+            load_save_file(path,cartridge->flash.data,cartridge->flash.length);
+            break;
+        }
+    }
+}
+
+
 uint8_t gba_cartridge_get_backup_type(uint8_t* rom,size_t length){
 
-    for(uint8_t i = 1; i < gba_cartridge_backup_id_count; ++i){
-        
-        size_t str_len = strlen(gba_cartridge_backup_id[i]);
+    for(size_t j = 0; j < length; j += sizeof(uint32_t)){
 
-        for(size_t j = 0; j < length; j += sizeof(uint32_t)){
+        for(uint8_t i = 1; i < gba_cartridge_backup_id_count; ++i){
+            
+            size_t str_len = strlen(gba_cartridge_backup_id[i]);
 
-            if(j + str_len > length) break;
+            if(j + str_len > length) continue;
 
             if(!memcmp(rom + j,gba_cartridge_backup_id[i],str_len)){
                 return i;
@@ -167,131 +217,229 @@ bool gba_cartridge_verify_header_checksum(const uint8_t* rom){
 }
 
 
+static inline uint8_t gba_cartridge_read_rom_byte(gba_cartridge_t* cartridge,uint32_t address){
+    address &= 0x01FFFFFF;
+    if(address < cartridge->rom_length){
+        return cartridge->rom[address]; 
+    }
+    return (address >> ((address & 0x01) ? 0x09 : 0x01)) & 0xFF;
+}
+
+static inline uint16_t gba_cartridge_read_rom_halfword(gba_cartridge_t* cartridge,uint32_t address){
+    address &= 0x01FFFFFE;
+    if(address < cartridge->rom_length){
+        return (cartridge->rom[address | 0x01] << 0x08) | (cartridge->rom[address | 0x00] << 0x00);
+    }
+    else{
+        return (address >> 0x01) & 0xFFFF;
+    }
+}
+
+static inline uint32_t gba_cartridge_read_rom_word(gba_cartridge_t* cartridge,uint32_t address){
+    address &= 0x01FFFFFC;
+    if(address < cartridge->rom_length){
+        return (
+            (cartridge->rom[address | 0x00] << 0x00) |
+            (cartridge->rom[address | 0x01] << 0x08) |
+            (cartridge->rom[address | 0x02] << 0x10) |
+            (cartridge->rom[address | 0x03] << 0x18)
+        );
+    }
+    return ((((address | 0x02) >> 0x01) & 0xFFFF) << 0x10) | ((((address | 0x00) >> 0x01) & 0xFFFF) << 0x00);
+}
 
 
-static void gba_cartridge_write_rom_raw(gba_cartridge_t* cartridge,uint8_t value,uint32_t address){
 
+void gba_cartridge_write_rom0_byte(gba_cartridge_t* cartridge,uint8_t value,uint32_t address){
+    switch(address){
+        // Data
+        case 0x080000C4: cartridge->io.data = value & 0x0F; break;
+        case 0x080000C5: break;
+        // Direction
+        case 0x080000C6: cartridge->io.direction = value & 0x0F; break;
+        case 0x080000C7: break;
+        // Control
+        case 0x080000C8: cartridge->io.read_enabled = value & 0x01; break;
+        case 0x080000C9: break;
+    }
+}
+
+uint32_t gba_cartridge_read_rom0_byte(gba_cartridge_t* cartridge,uint32_t address){
+    
+    uint8_t value = 0x00;
+
+    if(cartridge->io.read_enabled){
+        switch(address){
+            case 0x080000C4: value = cartridge->io.data & 0x0F; break;
+            case 0x080000C5: value = 0x00; break;
+
+            case 0x080000C6: value = cartridge->io.direction & 0x0F; break;
+            case 0x080000C7: value =  0x00; break;
+
+            case 0x080000C8: value = (cartridge->io.read_enabled ? 0x01 : 0x00); break;
+            case 0x080000C9: value = 0x00; break;
+
+            default:         value = gba_cartridge_read_rom_byte(cartridge,address); break;
+        }
+    }
+    else{
+        value = gba_cartridge_read_rom_byte(cartridge,address);
+
+    }
+
+    return (value << 0x18) | (value << 0x10) | (value << 0x08) | (value << 0x00);
+}
+
+
+void gba_cartridge_write_rom0_halfword(gba_cartridge_t* cartridge,uint16_t value,uint32_t address){
+    switch(address & ~0x01){
+        // Data
+        case 0x080000C4: cartridge->io.data = value & 0x0F; break;
+        // Direction
+        case 0x080000C6: cartridge->io.direction = value & 0x0F; break;
+        // Control
+        case 0x080000C8: cartridge->io.read_enabled = value & 0x01; break;
+    }
+}
+
+uint32_t gba_cartridge_read_rom0_halfword(gba_cartridge_t* cartridge,uint32_t address){
+    
+    uint16_t value = 0x00;
+
+    if(cartridge->io.read_enabled){
+        switch(address & ~0x01){
+            case 0x080000C4: value = cartridge->io.data & 0x0F; break;
+            case 0x080000C6: value = cartridge->io.direction & 0x0F; break;
+            case 0x080000C8: value = (cartridge->io.read_enabled ? 0x01 : 0x00); break;
+            default:         value = gba_cartridge_read_rom_halfword(cartridge,address); break;
+        }
+    }
+    else{
+        value = gba_cartridge_read_rom_halfword(cartridge,address);
+    }
+
+    return (value << 0x10) | (value << 0x00);
+}
+
+
+void gba_cartridge_write_rom0_word(gba_cartridge_t* cartridge,uint32_t value,uint32_t address){
+    switch(address & ~0x03){
+        // Data / Direction
+        case 0x08000064:
+            cartridge->io.data = (value >> 0x00) & 0x0F;
+            cartridge->io.direction = (value >> 0x10) & 0x0F;
+            break;
+        // Control
+        case 0x08000068:
+            cartridge->io.read_enabled = (value >> 0x00) & 0x01;
+            break;
+    }
+}
+
+uint32_t gba_cartridge_read_rom0_word(gba_cartridge_t* cartridge,uint32_t address){
+    
+    if(cartridge->io.read_enabled){
+        switch(address & ~0x03){
+            case 0x08000064:
+                return ((cartridge->io.direction & 0x0F) << 0x10) | (cartridge->io.data & 0x0F);
+            case 0x08000068:
+                return (cartridge->io.read_enabled ? 0x01 : 0x00);
+            default:
+                return gba_cartridge_read_rom_word(cartridge,address);
+        }
+    }
+    else{
+        return gba_cartridge_read_rom_word(cartridge,address);
+    }
+}
+
+
+
+uint32_t gba_cartridge_read_rom1_byte(gba_cartridge_t* cartridge,uint32_t address){
+    uint8_t value = gba_cartridge_read_rom_byte(cartridge,address);
+    return (value << 0x18) | (value << 0x10) | (value << 0x08) | (value << 0x00);
+}
+
+uint32_t gba_cartridge_read_rom1_halfword(gba_cartridge_t* cartridge,uint32_t address){
+    uint16_t value = gba_cartridge_read_rom_halfword(cartridge,address);
+    return (value << 0x10) | (value << 0x00);
+}
+
+uint32_t gba_cartridge_read_rom1_word(gba_cartridge_t* cartridge,uint32_t address){
+    return gba_cartridge_read_rom_word(cartridge,address);
+}
+
+
+
+void gba_cartridge_write_rom2_byte(gba_cartridge_t* cartridge,uint8_t value,uint32_t address){
     if(cartridge->backup_type == gba_cartridge_eeprom_backup && (address & cartridge->eeprom_mask) == cartridge->eeprom_address){
         if(!(address & 0x01)){
             gba_eeprom_write(&cartridge->eeprom,value & 0x01);
         }
     }
-    else if(address >= 0x08000064 && address <= 0x08000069){
-        switch(address){
-            // Data
-            case 0x08000064: cartridge->io.data = value & 0x0F; break;
-            case 0x08000065: break;
-            // Direction
-            case 0x08000066: cartridge->io.direction = value & 0x0F; break;
-            case 0x08000067: break;
-            // Control
-            case 0x08000068: cartridge->io.read_enabled = value & 0x01; break;
-            case 0x08000069: break;
-        }
-    }
 }
 
-static uint8_t gba_cartridge_read_rom_raw(gba_cartridge_t* cartridge,uint32_t address){
+uint32_t gba_cartridge_read_rom2_byte(gba_cartridge_t* cartridge,uint32_t address){
+    uint8_t value = 0x00;
 
     if(cartridge->backup_type == gba_cartridge_eeprom_backup && (address & cartridge->eeprom_mask) == cartridge->eeprom_address){
-        
-        // TODO: What is read in the most significant bits? An open bus?
-        
-        uint8_t open_bus = cartridge->gba->memory.bus.b[address & 0x03];
-
         if(address & 0x01){
-            return open_bus;
+            value = (address >> 0x09) & 0xFF;
         }
         else{
-            return (open_bus & 0xFE) | gba_eeprom_read(&cartridge->eeprom);
+            value = ((address >> 0x01) & 0xFE) | gba_eeprom_read(&cartridge->eeprom);
         }
     }
-    else if(cartridge->io.read_enabled && address >= 0x08000064 && address <= 0x08000069){
-        switch(address){
-            case 0x08000064: return cartridge->io.data & 0x0F;
-            case 0x08000065: return 0x00;
-
-            case 0x08000066: return cartridge->io.direction & 0x0F;
-            case 0x08000067: return 0x00;
-
-            case 0x08000068: return (cartridge->io.read_enabled ? 0x01 : 0x00);
-            case 0x08000069: return 0x00;
-        }
+    else{
+        value = gba_cartridge_read_rom_byte(cartridge,address);
     }
 
-    address &= gba_cartridge_rom_address_mask;
+    return (value << 0x18) | (value << 0x10) | (value << 0x08) | (value << 0x00);
+}
 
-    if(address < cartridge->rom_length){
-        return cartridge->rom[address]; 
+
+void gba_cartridge_write_rom2_halfword(gba_cartridge_t* cartridge,uint16_t value,uint32_t address){
+    if(cartridge->backup_type == gba_cartridge_eeprom_backup && (address & cartridge->eeprom_mask) == cartridge->eeprom_address){
+        gba_eeprom_write(&cartridge->eeprom,(value >> 0x00) & 0x01);
+    }
+}
+
+uint32_t gba_cartridge_read_rom2_halfword(gba_cartridge_t* cartridge,uint32_t address){
+    uint16_t value = 0x00;
+
+    if(cartridge->backup_type == gba_cartridge_eeprom_backup && (address & cartridge->eeprom_mask) == cartridge->eeprom_address){
+        value = ((address >> 0x01) & 0xFFFE) | gba_eeprom_read(&cartridge->eeprom);
+    }
+    else{
+        value = gba_cartridge_read_rom_halfword(cartridge,address);
     }
 
-    return (address >> ((address & 0x01) ? 0x09 : 0x01)) & 0xFF;
+    return (value << 0x10) | (value << 0x00);
 }
 
 
-void gba_cartridge_write_rom_byte(gba_cartridge_t* cartridge,uint8_t value,uint32_t address){
-    gba_cartridge_write_rom_raw(cartridge,value,address);
+void gba_cartridge_write_rom2_word(gba_cartridge_t* cartridge,uint32_t value,uint32_t address){
+    if(cartridge->backup_type == gba_cartridge_eeprom_backup && (address & cartridge->eeprom_mask) == cartridge->eeprom_address){
+        gba_eeprom_write(&cartridge->eeprom,(value >> 0x00) & 0x01);
+        gba_eeprom_write(&cartridge->eeprom,(value >> 0x10) & 0x01);
+    }
 }
 
-gba_word_t gba_cartridge_read_rom_byte(gba_cartridge_t* cartridge,uint32_t address){    
-    gba_word_t value = {0};
-
-    value.b[0] = gba_cartridge_read_rom_raw(cartridge,address);
-    value.b[1] = value.b[0];
-    value.b[2] = value.b[0];
-    value.b[3] = value.b[0];
-
-    return value;
-}
-
-
-void gba_cartridge_write_rom_halfword(gba_cartridge_t* cartridge,gba_halfword_t value,uint32_t address){
-    address &= ~0x01;
-    
-    gba_cartridge_write_rom_raw(cartridge,value.b[0],address | 0x00);
-    gba_cartridge_write_rom_raw(cartridge,value.b[1],address | 0x01);
-}
-
-gba_word_t gba_cartridge_read_rom_halfword(gba_cartridge_t* cartridge,uint32_t address){
-    address &= ~0x01;
-
-    gba_word_t value = {0};
-
-    value.b[0] = gba_cartridge_read_rom_raw(cartridge,address | 0x00);
-    value.b[1] = gba_cartridge_read_rom_raw(cartridge,address | 0x01);
-    value.b[2] = value.b[0];
-    value.b[3] = value.b[1];
-
-    return value;
-}
-
-
-void gba_cartridge_write_rom_word(gba_cartridge_t* cartridge,gba_word_t value,uint32_t address){
-    address &= ~0x03;
-
-    gba_cartridge_write_rom_raw(cartridge,value.b[0],address | 0x00);
-    gba_cartridge_write_rom_raw(cartridge,value.b[1],address | 0x01);
-    gba_cartridge_write_rom_raw(cartridge,value.b[2],address | 0x02);
-    gba_cartridge_write_rom_raw(cartridge,value.b[3],address | 0x03);
-}
-
-gba_word_t gba_cartridge_read_rom_word(gba_cartridge_t* cartridge,uint32_t address){
-    address &= ~0x03;
-
-    gba_word_t value = {0};
-    
-    value.b[0] = gba_cartridge_read_rom_raw(cartridge,address | 0x00);
-    value.b[1] = gba_cartridge_read_rom_raw(cartridge,address | 0x01);
-    value.b[2] = gba_cartridge_read_rom_raw(cartridge,address | 0x02);
-    value.b[3] = gba_cartridge_read_rom_raw(cartridge,address | 0x03);
-
-    return value;
+uint32_t gba_cartridge_read_rom2_word(gba_cartridge_t* cartridge,uint32_t address){
+    if(cartridge->backup_type == gba_cartridge_eeprom_backup && (address & cartridge->eeprom_mask) == cartridge->eeprom_address){
+        address &= ~0x03;
+        uint16_t lo = (((address | 0x00) >> 0x01) & 0xFFFE) | gba_eeprom_read(&cartridge->eeprom);
+        uint16_t hi = (((address | 0x02) >> 0x01) & 0xFFFE) | gba_eeprom_read(&cartridge->eeprom);
+        return (hi << 0x10) | (lo << 0x00);
+    }
+    else{
+        return gba_cartridge_read_rom_word(cartridge,address);
+    }
 }
 
 
 
-static void gba_cartridge_write_sram_raw(gba_cartridge_t* cartridge,uint8_t value,uint32_t address){
-
+void gba_cartridge_write_sram(gba_cartridge_t* cartridge,uint8_t value,uint32_t address){
     switch(cartridge->backup_type){
         case gba_cartridge_sram_backup:{
             if(cartridge->sram_length > 0){
@@ -310,11 +458,15 @@ static void gba_cartridge_write_sram_raw(gba_cartridge_t* cartridge,uint8_t valu
     }
 }
 
-static uint8_t gba_cartridge_read_sram_raw(gba_cartridge_t* cartridge,uint32_t address){
+uint32_t gba_cartridge_read_sram(gba_cartridge_t* cartridge,uint32_t address){
+
+    // Segundo a ROM de teste none.gba ler a região da SRAM sem nada mapeado retorna 0xFF
+    uint8_t value = 0xFF;
+
     switch(cartridge->backup_type){
         case gba_cartridge_sram_backup:{
             if(cartridge->sram_length > 0){
-                return cartridge->sram[address & cartridge->sram_address_mask];
+                value = cartridge->sram[address & cartridge->sram_address_mask];
             }
             break;
         }
@@ -322,30 +474,13 @@ static uint8_t gba_cartridge_read_sram_raw(gba_cartridge_t* cartridge,uint32_t a
         case gba_cartridge_flash512_backup:
         case gba_cartridge_flash1m_backup:{
             if(cartridge->flash.length > 0){
-                return gba_flash_read(&cartridge->flash,address);
+                value = gba_flash_read(&cartridge->flash,address);
             }
             break;
         }
     }
 
-    // Segundo a ROM de teste none.gba ler a região da SRAM sem nada mapeado retorna 0xFF
-    return 0xFF;
-}
-
-
-void gba_cartridge_write_sram(gba_cartridge_t* cartridge,uint8_t value,uint32_t address){
-    gba_cartridge_write_sram_raw(cartridge,value,address);
-}
-
-gba_word_t gba_cartridge_read_sram(gba_cartridge_t* cartridge,uint32_t address){
-    gba_word_t value = {0};
-
-    value.b[0] = gba_cartridge_read_sram_raw(cartridge,address);
-    value.b[1] = value.b[0];
-    value.b[2] = value.b[0];
-    value.b[3] = value.b[0];
-
-    return value;
+    return (value << 0x18) | (value << 0x10) | (value << 0x08) | (value << 0x00);
 }
 
 

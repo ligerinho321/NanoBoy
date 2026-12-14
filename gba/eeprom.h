@@ -18,7 +18,7 @@ typedef struct _gba_eeprom_t {
 extern "C" {
 #endif
 
-bool gba_eeprom_init(gba_eeprom_t* eeprom,uint32_t length);
+void gba_eeprom_init(gba_eeprom_t* eeprom,const char* path);
 void gba_eeprom_uninit(gba_eeprom_t* eeprom);
 
 void gba_eeprom_write(gba_eeprom_t* eeprom,bool bit);

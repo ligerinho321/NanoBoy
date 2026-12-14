@@ -37,13 +37,42 @@ void gba_cpu_init(gba_cpu_t* cpu,gba_t* gba){
 
 void gba_cpu_idle_cycle(gba_cpu_t* cpu){
     
-    cpu->pipeline.access = gba_code_access | gba_nonsequential_access;
+    if(!cpu->gba->dma.running && cpu->gba->dma.pending){
+        cpu->idle_parallel_cycles += gba_dma_execute(&cpu->gba->dma);
+    }
 
-    cpu->idle_parallel_cycles += gba_dma_execute(&cpu->gba->dma);
+    if(!cpu->idle_parallel_cycles){
+
+        gba_schedule_run(cpu->gba,1);
+
+        gba_prefetch_t* prefetch = &cpu->gba->prefetch;
+
+        if(gba_prefetch_need_clock(prefetch)){
+            gba_prefetch_clock(prefetch,1);
+        }
+    }
+    else{
+        --cpu->idle_parallel_cycles;
+    }
+
+    cpu->pipeline.access = gba_code_access | gba_nonsequential_access;
+}
+
+
+static void gba_cpu_halt_cycle(gba_cpu_t* cpu){
+
+    if(!cpu->gba->dma.running && cpu->gba->dma.pending){
+        cpu->idle_parallel_cycles += gba_dma_execute(&cpu->gba->dma);
+    }
 
     if(!cpu->idle_parallel_cycles){
         gba_schedule_run(cpu->gba,1);
-        gba_prefetch_clock(&cpu->gba->prefetch,1);
+
+        gba_prefetch_t* prefetch = &cpu->gba->prefetch;
+
+        if(gba_prefetch_need_clock(prefetch)){
+            gba_prefetch_clock(prefetch,1);
+        }
     }
     else{
         --cpu->idle_parallel_cycles;
@@ -317,6 +346,7 @@ static inline void gba_cpu_irq(gba_cpu_t* cpu){
     gba_cpu_reload_pipeline(cpu);
 }
 
+
 void gba_cpu_execute(gba_cpu_t* cpu){
 
     if(cpu->irq_pending && !(cpu->cpsr & gba_cpu_irq_flag)){
@@ -325,15 +355,16 @@ void gba_cpu_execute(gba_cpu_t* cpu){
     }
 
     // DMA should be executed here because, if it triggers a HALT, it must be executed immediately following the transfer.
-    cpu->idle_parallel_cycles += gba_dma_execute(&cpu->gba->dma);
+    if(!cpu->gba->dma.running && cpu->gba->dma.pending){
+        cpu->idle_parallel_cycles += gba_dma_execute(&cpu->gba->dma);
+    }
 
-    // TODO: Use a different type of function to execute the HALT cycles, since the current one causes the next cycle to be N-Sequential.
     if(cpu->halted){
         if(cpu->gba->interrupt.pending_irq){
             cpu->halted = false;
-            gba_cpu_idle_cycle(cpu);
+            gba_cpu_halt_cycle(cpu);
         }
-        gba_cpu_idle_cycle(cpu);
+        gba_cpu_halt_cycle(cpu);
         return;
     }
 

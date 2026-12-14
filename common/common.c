@@ -222,6 +222,30 @@ bool load_file(const char* filename,void** data,size_t* len){
     return false;
 }
 
+bool load_save_file(const char* filename,void* dst,size_t len){
+    
+    FILE* file = fopen(filename,"rb");
+
+    if(!file){
+        emu_printf_errno(fopen);
+        return false;
+    }
+
+    fseek(file,0,SEEK_END);
+    size_t _len = ftell(file);
+    fseek(file,0,SEEK_SET);
+
+    if(len == _len){
+        fread(dst,1,len,file);
+        fclose(file);
+        return true;
+    }
+    else{
+        fclose(file);
+        return false;
+    }
+}
+
 
 uint32_t crc32(const uint8_t* buffer,size_t len){
 

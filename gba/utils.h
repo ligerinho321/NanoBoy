@@ -27,22 +27,16 @@ enum {
     gba_bus_length = 0x100000000,
     
     gba_boot_length = 0x4000,
-    gba_boot_address_mask = 0x3FFF,
     
     gba_iwram_length = 0x8000,
-    gba_iwram_address_mask = 0x7FFF,
 
     gba_ewram_length = 0x40000,
-    gba_ewram_address_mask = 0x3FFFF,
 
     gba_cram_length = 0x400,
-    gba_cram_address_mask = 0x3FF,
 
     gba_vram_length = 0x18000,
-    gba_vram_address_mask = 0x1FFFF,
 
     gba_oam_length = 0x400,
-    gba_oam_address_mask = 0x3FF,
 
     gba_screen_width = 240,
     gba_screen_height = 160,
@@ -83,3 +77,17 @@ typedef struct _gba_apu_handler_t {
     void* userdata;
     struct _gba_apu_handler_t* next;
 } gba_apu_handler_t;
+
+
+typedef struct _gba_io_descriptor_t {
+    void (*write_byte)(void* data,uint8_t value,uint16_t address);
+    uint8_t (*read_byte)(void* data,uint16_t address);
+
+    void (*write_halfword)(void* data,uint16_t value,uint16_t address);
+    uint16_t (*read_halfword)(void* data,uint16_t address);
+
+    void (*write_word)(void* data,uint32_t value,uint16_t address);
+    uint32_t (*read_word)(void* data,uint16_t address);
+    
+    void* data;
+} gba_io_descriptor_t;

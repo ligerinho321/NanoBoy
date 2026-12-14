@@ -29,6 +29,8 @@ typedef struct _gba_keypad_t {
     bool irq_condition;
     bool irq_line;
 
+    gba_io_descriptor_t register_descriptor;
+
     gba_keypad_callback_t callback;
     void* callback_data;
 } gba_keypad_t;
@@ -45,8 +47,14 @@ void gba_keypad_remove_callback(gba_t* gba);
 void gba_keypad_update_status(gba_keypad_t* keypad);
 void gba_keypad_update_irq_line(gba_keypad_t* keypad);
 
-void gba_keypad_write_register_raw(gba_keypad_t* keypad,uint8_t value,uint32_t address);
-uint8_t gba_keypad_read_register_raw(gba_keypad_t* keypad,uint32_t address);
+void gba_keypad_write_register_byte(void* data,uint8_t value,uint16_t address);
+uint8_t gba_keypad_read_register_byte(void* data,uint16_t address);
+
+void gba_keypad_write_register_halfword(void* data,uint16_t value,uint16_t address);
+uint16_t gba_keypad_read_register_halfword(void* data,uint16_t address);
+
+void gba_keypad_write_register_word(void* data,uint32_t value,uint16_t address);
+uint32_t gba_keypad_read_register_word(void* data,uint16_t address);
 
 void gba_keypad_reset(gba_keypad_t* keypad);
 

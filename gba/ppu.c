@@ -71,6 +71,19 @@ typedef union _gba_ppu_obj_at2_t {
 
 void gba_ppu_init(gba_ppu_t* ppu,gba_t* gba){
     ppu->gba = gba;
+
+    ppu->register_descriptor = (gba_io_descriptor_t){
+        .write_byte = gba_ppu_write_register_byte,
+        .read_byte = gba_ppu_read_register_byte,
+
+        .write_halfword = gba_ppu_write_register_halfword,
+        .read_halfword = gba_ppu_read_register_halfword,
+
+        .write_word = gba_ppu_write_register_word,
+        .read_word = gba_ppu_read_register_word,
+
+        .data = ppu
+    };
 }
 
 
@@ -161,7 +174,7 @@ static void gba_ppu_render_bg_text(gba_ppu_t* ppu,uint8_t index){
     uint16_t map_width = wide ? 512 : 256;
     uint16_t map_height = heigh ? 512 : 256;
 
-    uint16_t sx = scroll->x.v & (map_width - 1); // 0-511
+    uint16_t sx = scroll->x & (map_width - 1); // 0-511
     uint8_t tx = sx >> 3; // 0-63
     uint8_t start_x = sx & 7; // 0-7
 
@@ -171,7 +184,7 @@ static void gba_ppu_render_bg_text(gba_ppu_t* ppu,uint8_t index){
         y -= y % (ppu->bg_mosaic_size.height + 1);
     }
 
-    uint16_t sy = (y + scroll->y.v) & (map_height - 1); // 0-511
+    uint16_t sy = (y + scroll->y) & (map_height - 1); // 0-511
     uint8_t ty = sy >> 3; // 0-63
     uint8_t start_y = sy & 7; // 0-7
     
@@ -277,8 +290,8 @@ static void gba_ppu_render_bg_affine(gba_ppu_t* ppu,uint8_t index){
 
     int32_t src_x = affine->latch_x;
     int32_t src_y = affine->latch_y;
-    int16_t dx = affine->dx.v;
-    int16_t dy = affine->dy.v;
+    int16_t dx = affine->dx;
+    int16_t dy = affine->dy;
 
     for(int x = 0; x < gba_screen_width; ++x, src_x += dx, src_y += dy){
 
@@ -322,8 +335,8 @@ static void gba_ppu_render_bg_bitmap3(gba_ppu_t* ppu){
 
     int32_t src_x = ppu->bg2_affine.latch_x;
     int32_t src_y = ppu->bg2_affine.latch_y;
-    int16_t dx = ppu->bg2_affine.dx.v;
-    int16_t dy = ppu->bg2_affine.dy.v;
+    int16_t dx = ppu->bg2_affine.dx;
+    int16_t dy = ppu->bg2_affine.dy;
 
     uint16_t* dst = ppu->bg_scanline[gba_ppu_bg2_layer];
     
@@ -354,8 +367,8 @@ static void gba_ppu_render_bg_bitmap4(gba_ppu_t* ppu){
 
     int32_t src_x = ppu->bg2_affine.latch_x;
     int32_t src_y = ppu->bg2_affine.latch_y;
-    int16_t dx = ppu->bg2_affine.dx.v;
-    int16_t dy = ppu->bg2_affine.dy.v;
+    int16_t dx = ppu->bg2_affine.dx;
+    int16_t dy = ppu->bg2_affine.dy;
 
     uint16_t* dst = ppu->bg_scanline[gba_ppu_bg2_layer];
 
@@ -392,8 +405,8 @@ static void gba_ppu_render_bg_bitmap5(gba_ppu_t* ppu){
 
     int32_t src_x = ppu->bg2_affine.latch_x;
     int32_t src_y = ppu->bg2_affine.latch_y;
-    int16_t dx = ppu->bg2_affine.dx.v;
-    int16_t dy = ppu->bg2_affine.dy.v;
+    int16_t dx = ppu->bg2_affine.dx;
+    int16_t dy = ppu->bg2_affine.dy;
 
     uint16_t* dst = ppu->bg_scanline[gba_ppu_bg2_layer];
 
@@ -771,6 +784,8 @@ static void gba_ppu_merge_scanline(gba_ppu_t* ppu){
     uint8_t* mask = masks;
     gba_ppu_build_window_mask(ppu,masks);
 
+    uint8_t mode = (ppu->special_effect >> 0x06) & 0x03;
+
     for(int x = 0; x < gba_screen_width; ++x){
 
         uint16_t first_color = backdrop;
@@ -811,7 +826,7 @@ static void gba_ppu_merge_scanline(gba_ppu_t* ppu){
                 first_layer = order->layer;
                 first_semi_transparent = semi_transparent;
                 found = 1;
-                if(ppu->special_effect.mode != gba_ppu_special_effect_alpha_blending && !semi_transparent) break;
+                if(mode != gba_ppu_special_effect_alpha_blending && !semi_transparent) break;
             }
             else{
                 second_color = color;
@@ -825,15 +840,15 @@ static void gba_ppu_merge_scanline(gba_ppu_t* ppu){
         // Ignora BLDCNT bit4 (OBJ First Target)
         // Ignora BLDCNT bit6-7 (Color Special Effect)
         // Ignora o bit5 da mascara janela referente ao efeito de cor
-        if(first_semi_transparent && (ppu->special_effect.v & (0x0100 << second_layer))){
+        if(first_semi_transparent && (ppu->special_effect & (0x0100 << second_layer))){
             first_color = gba_ppu_alpha_blending(ev,first_color,second_color);
         }
-        else if((*mask & 0x20) && (ppu->special_effect.v & (0x0001 << first_layer))){
-            switch(ppu->special_effect.mode){
+        else if((*mask & 0x20) && (ppu->special_effect & (0x0001 << first_layer))){
+            switch(mode){
                 case gba_ppu_special_effect_none:
                     break;
                 case gba_ppu_special_effect_alpha_blending:
-                    if(found >= 1 && (ppu->special_effect.v & (0x0100 << second_layer))){
+                    if(found >= 1 && (ppu->special_effect & (0x0100 << second_layer))){
                         first_color = gba_ppu_alpha_blending(ev,first_color,second_color);
                     }
                     break;
@@ -924,36 +939,36 @@ static void gba_ppu_render_scanline(gba_ppu_t* ppu){
 static inline void gba_ppu_increment_affine(gba_ppu_t* ppu){
 
     if(!ppu->bg_control[2].mosaic_enabled || !ppu->bg_mosaic_size.height){
-        ppu->bg2_affine.latch_x += (int16_t)ppu->bg2_affine.dmx.v;
-        ppu->bg2_affine.latch_y += (int16_t)ppu->bg2_affine.dmy.v;
+        ppu->bg2_affine.latch_x += (int16_t)ppu->bg2_affine.dmx;
+        ppu->bg2_affine.latch_y += (int16_t)ppu->bg2_affine.dmy;
     }
     else{
         uint8_t mosaic_height = ppu->bg_mosaic_size.height + 1;
         if(ppu->scanline % mosaic_height == 0){
-            ppu->bg2_affine.latch_x += (int16_t)ppu->bg2_affine.dmx.v * mosaic_height;
-            ppu->bg2_affine.latch_y += (int16_t)ppu->bg2_affine.dmy.v * mosaic_height;
+            ppu->bg2_affine.latch_x += (int16_t)ppu->bg2_affine.dmx * mosaic_height;
+            ppu->bg2_affine.latch_y += (int16_t)ppu->bg2_affine.dmy * mosaic_height;
         }
     }
 
     if(!ppu->bg_control[3].mosaic_enabled || !ppu->bg_mosaic_size.height){
-        ppu->bg3_affine.latch_x += (int16_t)ppu->bg3_affine.dmx.v;
-        ppu->bg3_affine.latch_y += (int16_t)ppu->bg3_affine.dmy.v;
+        ppu->bg3_affine.latch_x += (int16_t)ppu->bg3_affine.dmx;
+        ppu->bg3_affine.latch_y += (int16_t)ppu->bg3_affine.dmy;
     }
     else{
         uint8_t mosaic_height = ppu->bg_mosaic_size.height + 1;
         if(ppu->scanline % mosaic_height == 0){
-            ppu->bg3_affine.latch_x += (int16_t)ppu->bg3_affine.dmx.v * mosaic_height;
-            ppu->bg3_affine.latch_y += (int16_t)ppu->bg3_affine.dmy.v * mosaic_height;
+            ppu->bg3_affine.latch_x += (int16_t)ppu->bg3_affine.dmx * mosaic_height;
+            ppu->bg3_affine.latch_y += (int16_t)ppu->bg3_affine.dmy * mosaic_height;
         }
     }
 }
 
 static inline void gba_ppu_reload_affine(gba_ppu_t* ppu){
-    ppu->bg2_affine.latch_x = (int32_t)(ppu->bg2_affine.x.v << 0x04) >> 0x04;
-    ppu->bg2_affine.latch_y = (int32_t)(ppu->bg2_affine.y.v << 0x04) >> 0x04;
+    ppu->bg2_affine.latch_x = (int32_t)(ppu->bg2_affine.x << 0x04) >> 0x04;
+    ppu->bg2_affine.latch_y = (int32_t)(ppu->bg2_affine.y << 0x04) >> 0x04;
 
-    ppu->bg3_affine.latch_x = (int32_t)(ppu->bg3_affine.x.v << 0x04) >> 0x04;
-    ppu->bg3_affine.latch_y = (int32_t)(ppu->bg3_affine.y.v << 0x04) >> 0x04;
+    ppu->bg3_affine.latch_x = (int32_t)(ppu->bg3_affine.x << 0x04) >> 0x04;
+    ppu->bg3_affine.latch_y = (int32_t)(ppu->bg3_affine.y << 0x04) >> 0x04;
 }
 
 
@@ -1140,16 +1155,48 @@ static inline uint8_t gba_ppu_read_bg_control_msb(gba_ppu_bg_control_t* control)
 }
 
 
-static inline void gba_ppu_write_affine_x(gba_ppu_affine_t* affine,uint8_t index,uint8_t value){
-    affine->x.b[index] = value;
-    affine->x.v &= 0x0FFFFFFF;
-    affine->latch_x = (int32_t)(affine->x.v << 0x04) >> 0x04;
+static inline void gba_ppu_write_affine_x_byte(gba_ppu_affine_t* affine,uint32_t address,uint8_t value){
+    uint8_t shift = (address & 0x03) << 0x03;
+    affine->x = ((affine->x & ~(0xFFu << shift)) | ((uint32_t)value << shift)) & 0x0FFFFFFFu;
+    affine->latch_x = (int32_t)(affine->x << 0x04) >> 0x04;
 }
 
-static inline void gba_ppu_write_affine_y(gba_ppu_affine_t* affine,uint8_t index,uint8_t value){
-    affine->y.b[index] = value;
-    affine->y.v &= 0x0FFFFFFF;
-    affine->latch_y = (int32_t)(affine->y.v << 0x04) >> 0x04;
+static inline void gba_ppu_write_affine_x_halfword(gba_ppu_affine_t* affine,uint32_t address,uint16_t value){
+    if(address & 0x02){
+        affine->x = (((uint32_t)value << 0x10) | (affine->x & 0x0000FFFF)) & 0x0FFFFFFF;
+    }
+    else{
+        affine->x = ((affine->x & 0xFFFF0000) | value) & 0x0FFFFFFF;
+    }
+
+    affine->latch_x = (int32_t)(affine->x << 0x03) >> 0x04;
+}
+
+static inline void gba_ppu_write_affine_x_word(gba_ppu_affine_t* affine,uint32_t value){
+    affine->x = value & 0x0FFFFFFF;
+    affine->latch_x = (int32_t)(affine->x << 0x04) >> 0x04;
+}
+
+
+static inline void gba_ppu_write_affine_y_byte(gba_ppu_affine_t* affine,uint32_t address,uint8_t value){
+    uint8_t shift = (address & 0x03) << 0x03;
+    affine->y = ((affine->y & ~(0xFFu << shift)) | ((uint32_t)value << shift)) & 0x0FFFFFFFu;
+    affine->latch_y = (int32_t)(affine->y << 0x04) >> 0x04;
+}
+
+static inline void gba_ppu_write_affine_y_halfword(gba_ppu_affine_t* affine,uint32_t address,uint16_t value){
+    if(address & 0x02){
+        affine->y = (((uint32_t)value << 0x10) | (affine->y & 0x0000FFFF)) & 0x0FFFFFFF;
+    }
+    else{
+        affine->y = ((affine->y & 0xFFFF0000) | value) & 0x0FFFFFFF;
+    }
+    affine->latch_y = (int32_t)(affine->y << 0x03) >> 0x04;
+}
+
+static inline void gba_ppu_write_affine_y_word(gba_ppu_affine_t* affine,uint32_t value){
+    affine->y = value & 0x0FFFFFFF;
+    affine->latch_y = (int32_t)(affine->y << 0x04) >> 0x04;
 }
 
 
@@ -1166,412 +1213,652 @@ static inline uint8_t gba_ppu_read_mosaic_size(gba_ppu_mosaic_size_t* mosaic){
 }
 
 
-void gba_ppu_write_register_raw(gba_ppu_t* ppu,uint8_t value,uint32_t address){
+void gba_ppu_write_register_byte(void* data,uint8_t value,uint16_t address){
+    gba_ppu_t* ppu = (gba_ppu_t*)data;
 
     switch(address){
         // LCD Control
-        case 0x04000000: gba_ppu_write_lcd_control_lsb(ppu,value); break;
-        case 0x04000001: gba_ppu_write_lcd_control_msb(ppu,value); break;
+        case 0x0000: gba_ppu_write_lcd_control_lsb(ppu,value); break;
+        case 0x0001: gba_ppu_write_lcd_control_msb(ppu,value); break;
         // Green Swap
-        case 0x04000002: ppu->green_swap = (value & 0x01) != 0x00; break;
-        case 0x04000003: break;
+        case 0x0002: ppu->green_swap = (value & 0x01) != 0x00; break;
+        case 0x0003: break;
 
         // LCD Status
-        case 0x04000004: gba_ppu_write_lcd_status_lsb(ppu,value); break;
-        case 0x04000005: gba_ppu_write_lcd_status_msb(ppu,value); break;
+        case 0x0004: gba_ppu_write_lcd_status_lsb(ppu,value); break;
+        case 0x0005: gba_ppu_write_lcd_status_msb(ppu,value); break;
         // VCounter
-        case 0x04000006: break;
-        case 0x04000007: break;
+        case 0x0006: break;
+        case 0x0007: break;
 
         // BG0 Control
-        case 0x04000008: gba_ppu_write_bg_control_lsb(ppu->bg_control + 0,value); break;
-        case 0x04000009: gba_ppu_write_bg_control_msb(ppu->bg_control + 0,value & ~0x20); break;
+        case 0x0008: gba_ppu_write_bg_control_lsb(ppu->bg_control + 0,value); break;
+        case 0x0009: gba_ppu_write_bg_control_msb(ppu->bg_control + 0,value & 0xDF); break;
         // BG1 Control
-        case 0x0400000A: gba_ppu_write_bg_control_lsb(ppu->bg_control + 1,value); break;
-        case 0x0400000B: gba_ppu_write_bg_control_msb(ppu->bg_control + 1,value & ~0x20); break;
+        case 0x000A: gba_ppu_write_bg_control_lsb(ppu->bg_control + 1,value); break;
+        case 0x000B: gba_ppu_write_bg_control_msb(ppu->bg_control + 1,value & 0xDF); break;
 
         // BG2 Control
-        case 0x0400000C: gba_ppu_write_bg_control_lsb(ppu->bg_control + 2,value); break;
-        case 0x0400000D: gba_ppu_write_bg_control_msb(ppu->bg_control + 2,value); break;
+        case 0x000C: gba_ppu_write_bg_control_lsb(ppu->bg_control + 2,value); break;
+        case 0x000D: gba_ppu_write_bg_control_msb(ppu->bg_control + 2,value); break;
         // BG3 Control
-        case 0x0400000E: gba_ppu_write_bg_control_lsb(ppu->bg_control + 3,value); break;
-        case 0x0400000F: gba_ppu_write_bg_control_msb(ppu->bg_control + 3,value); break;
+        case 0x000E: gba_ppu_write_bg_control_lsb(ppu->bg_control + 3,value); break;
+        case 0x000F: gba_ppu_write_bg_control_msb(ppu->bg_control + 3,value); break;
         
         // BG0 X Scrolling
-        case 0x04000010: ppu->bg_scroll[0].x.b[0] = value; break;
-        case 0x04000011: ppu->bg_scroll[0].x.b[1] = value & 0x01; break;
+        case 0x0010: ppu->bg_scroll[0].x = (ppu->bg_scroll[0].x & 0x100) | value; break;
+        case 0x0011: ppu->bg_scroll[0].x = ((value & 0x01) << 0x08) | (ppu->bg_scroll[0].x & 0xFF); break;
         // BG0 Y Scrolling
-        case 0x04000012: ppu->bg_scroll[0].y.b[0] = value; break;
-        case 0x04000013: ppu->bg_scroll[0].y.b[1] = value & 0x01; break;
+        case 0x0012: ppu->bg_scroll[0].y = (ppu->bg_scroll[0].y & 0x100) | value; break;
+        case 0x0013: ppu->bg_scroll[0].y = ((value & 0x01) << 0x08) | (ppu->bg_scroll[0].y & 0xFF); break;
 
         // BG1 X Scrolling
-        case 0x04000014: ppu->bg_scroll[1].x.b[0] = value; break;
-        case 0x04000015: ppu->bg_scroll[1].x.b[1] = value & 0x01; break;
+        case 0x0014: ppu->bg_scroll[1].x = (ppu->bg_scroll[1].x & 0x100) | value; break;
+        case 0x0015: ppu->bg_scroll[1].x = ((value & 0x01) << 0x08) | (ppu->bg_scroll[1].x & 0xFF); break;
         // BG1 Y Scrolling
-        case 0x04000016: ppu->bg_scroll[1].y.b[0] = value; break;
-        case 0x04000017: ppu->bg_scroll[1].y.b[1] = value & 0x01; break;
+        case 0x0016: ppu->bg_scroll[1].y = (ppu->bg_scroll[1].y & 0x100) | value; break;
+        case 0x0017: ppu->bg_scroll[1].y = ((value & 0x01) << 0x08) | (ppu->bg_scroll[1].y & 0xFF); break;
 
         // BG2 X Scrolling
-        case 0x04000018: ppu->bg_scroll[2].x.b[0] = value; break;
-        case 0x04000019: ppu->bg_scroll[2].x.b[1] = value & 0x01; break;
+        case 0x0018: ppu->bg_scroll[2].x = (ppu->bg_scroll[2].x & 0x100) | value; break;
+        case 0x0019: ppu->bg_scroll[2].x = ((value & 0x01) << 0x08) | (ppu->bg_scroll[2].x & 0xFF); break;
         // BG2 Y Scrolling
-        case 0x0400001A: ppu->bg_scroll[2].y.b[0] = value; break;
-        case 0x0400001B: ppu->bg_scroll[2].y.b[1] = value & 0x01; break;
+        case 0x001A: ppu->bg_scroll[2].y = (ppu->bg_scroll[2].y & 0x100) | value; break;
+        case 0x001B: ppu->bg_scroll[2].y = ((value & 0x01) << 0x08) | (ppu->bg_scroll[2].y & 0xFF); break;
 
         // BG3 X Scrolling
-        case 0x0400001C: ppu->bg_scroll[3].x.b[0] = value; break;
-        case 0x0400001D: ppu->bg_scroll[3].x.b[1] = value & 0x01; break;
+        case 0x001C: ppu->bg_scroll[3].x = (ppu->bg_scroll[3].x & 0x100) | value; break;
+        case 0x001D: ppu->bg_scroll[3].x = ((value & 0x01) << 0x08) | (ppu->bg_scroll[3].x & 0xFF); break;
         // BG3 Y Scrolling
-        case 0x0400001E: ppu->bg_scroll[3].y.b[0] = value; break;
-        case 0x0400001F: ppu->bg_scroll[3].y.b[1] = value & 0x01; break;
+        case 0x001E: ppu->bg_scroll[3].y = (ppu->bg_scroll[3].y & 0x100) | value; break;
+        case 0x001F: ppu->bg_scroll[3].y = ((value & 0x01) << 0x08) | (ppu->bg_scroll[3].y & 0xFF); break;
 
         // BG2 DX
-        case 0x04000020: ppu->bg2_affine.dx.b[0] = value; break;
-        case 0x04000021: ppu->bg2_affine.dx.b[1] = value; break;
+        case 0x0020: ppu->bg2_affine.dx = (ppu->bg2_affine.dx & 0xFF00) | value; break;
+        case 0x0021: ppu->bg2_affine.dx = (value << 0x08) | (ppu->bg2_affine.dx & 0xFF); break;
         // BG2 DMX
-        case 0x04000022: ppu->bg2_affine.dmx.b[0] = value; break;
-        case 0x04000023: ppu->bg2_affine.dmx.b[1] = value; break;
+        case 0x0022: ppu->bg2_affine.dmx = (ppu->bg2_affine.dmx & 0xFF00) | value; break;
+        case 0x0023: ppu->bg2_affine.dmx = (value << 0x08) | (ppu->bg2_affine.dmx & 0xFF); break;
 
         // BG2 DY
-        case 0x04000024: ppu->bg2_affine.dy.b[0] = value; break;
-        case 0x04000025: ppu->bg2_affine.dy.b[1] = value; break;
+        case 0x0024: ppu->bg2_affine.dy = (ppu->bg2_affine.dy & 0xFF00) | value; break;
+        case 0x0025: ppu->bg2_affine.dy = (value << 0x08) | (ppu->bg2_affine.dy & 0xFF); break;
         // BG2 DMY
-        case 0x04000026: ppu->bg2_affine.dmy.b[0] = value; break;
-        case 0x04000027: ppu->bg2_affine.dmy.b[1] = value; break;
+        case 0x0026: ppu->bg2_affine.dmy = (ppu->bg2_affine.dmy & 0xFF00) | value; break;
+        case 0x0027: ppu->bg2_affine.dmy = (value << 0x08) | (ppu->bg2_affine.dmy & 0xFF); break;
 
         // BG2 X
-        case 0x04000028: case 0x04000029: case 0x0400002A: case 0x0400002B:
-            gba_ppu_write_affine_x(&ppu->bg2_affine,address & 0x03,value);
+        case 0x0028: case 0x0029: case 0x002A: case 0x002B:
+            gba_ppu_write_affine_x_byte(&ppu->bg2_affine,address,value);
             break;
 
         // BG2 Y
-        case 0x0400002C: case 0x0400002D: case 0x0400002E: case 0x0400002F:
-            gba_ppu_write_affine_y(&ppu->bg2_affine,address & 0x03,value);
+        case 0x002C: case 0x002D: case 0x002E: case 0x002F:
+            gba_ppu_write_affine_y_byte(&ppu->bg2_affine,address,value);
             break;
 
         // BG3 DX
-        case 0x04000030: ppu->bg3_affine.dx.b[0] = value; break;
-        case 0x04000031: ppu->bg3_affine.dx.b[1] = value; break;
+        case 0x0030: ppu->bg3_affine.dx = (ppu->bg3_affine.dx & 0xFF00) | value; break;
+        case 0x0031: ppu->bg3_affine.dx = (value << 0x08) | (ppu->bg3_affine.dx & 0xFF); break;
         // BG3 DMX
-        case 0x04000032: ppu->bg3_affine.dmx.b[0] = value; break;
-        case 0x04000033: ppu->bg3_affine.dmx.b[1] = value; break;
+        case 0x0032: ppu->bg3_affine.dmx = (ppu->bg3_affine.dmx & 0xFF00) | value; break;
+        case 0x0033: ppu->bg3_affine.dmx = (value << 0x08) | (ppu->bg3_affine.dmx & 0xFF); break;
         
         // BG3 DY
-        case 0x04000034: ppu->bg3_affine.dy.b[0] = value; break;
-        case 0x04000035: ppu->bg3_affine.dy.b[1] = value; break;
+        case 0x0034: ppu->bg3_affine.dy = (ppu->bg3_affine.dy & 0xFF00) | value; break;
+        case 0x0035: ppu->bg3_affine.dy = (value << 0x08) | (ppu->bg3_affine.dy & 0xFF); break;
         // BG3 DMY
-        case 0x04000036: ppu->bg3_affine.dmy.b[0] = value; break;
-        case 0x04000037: ppu->bg3_affine.dmy.b[1] = value; break;
+        case 0x0036: ppu->bg3_affine.dmy = (ppu->bg3_affine.dmy & 0xFF00) | value; break;
+        case 0x0037: ppu->bg3_affine.dmy = (value << 0x08) | (ppu->bg3_affine.dmy & 0xFF); break;
 
         // BG3 X
-        case 0x04000038: case 0x04000039: case 0x0400003A: case 0x0400003B:
-            gba_ppu_write_affine_x(&ppu->bg3_affine,address & 0x03,value);
+        case 0x0038: case 0x0039: case 0x003A: case 0x003B:
+            gba_ppu_write_affine_x_byte(&ppu->bg3_affine,address,value);
             break;
 
         // BG3 Y
-        case 0x0400003C: case 0x0400003D: case 0x0400003E: case 0x0400003F:
-            gba_ppu_write_affine_y(&ppu->bg3_affine,address & 0x03,value);
+        case 0x003C: case 0x003D: case 0x003E: case 0x003F:
+            gba_ppu_write_affine_y_byte(&ppu->bg3_affine,address,value);
             break;
 
         // Window0 Horizontal
-        case 0x04000040: ppu->win_rect[0].max_x = value; break;
-        case 0x04000041: ppu->win_rect[0].min_x = value; break;
+        case 0x0040: ppu->win_rect[0].max_x = value; break;
+        case 0x0041: ppu->win_rect[0].min_x = value; break;
         // Window1 Horizontal
-        case 0x04000042: ppu->win_rect[1].max_x = value; break;
-        case 0x04000043: ppu->win_rect[1].min_x = value; break;
+        case 0x0042: ppu->win_rect[1].max_x = value; break;
+        case 0x0043: ppu->win_rect[1].min_x = value; break;
 
         // Window0 Vertical
-        case 0x04000044: ppu->win_rect[0].max_y = value; break;
-        case 0x04000045: ppu->win_rect[0].min_y = value; break;
+        case 0x0044: ppu->win_rect[0].max_y = value; break;
+        case 0x0045: ppu->win_rect[0].min_y = value; break;
         // Window1 Vertical
-        case 0x04000046: ppu->win_rect[1].max_y = value; break;
-        case 0x04000047: ppu->win_rect[1].min_y = value; break;
+        case 0x0046: ppu->win_rect[1].max_y = value; break;
+        case 0x0047: ppu->win_rect[1].min_y = value; break;
 
         // Window0 Inside Control
-        case 0x04000048: ppu->win0_mask = value & 0x3F; break;
+        case 0x0048: ppu->win0_mask = value & 0x3F; break;
         // Window1 Inside Control
-        case 0x04000049: ppu->win1_mask = value & 0x3F; break;
+        case 0x0049: ppu->win1_mask = value & 0x3F; break;
         // Outside Window Control
-        case 0x0400004A: ppu->out_win_mask = value & 0x3F; break;
+        case 0x004A: ppu->out_win_mask = value & 0x3F; break;
         // Object Window Control
-        case 0x0400004B: ppu->obj_win_mask = value & 0x3F; break;
+        case 0x004B: ppu->obj_win_mask = value & 0x3F; break;
 
         // Mosaic Size
-        case 0x0400004C: gba_ppu_write_mosaic_size(&ppu->bg_mosaic_size,value); break;
-        case 0x0400004D: gba_ppu_write_mosaic_size(&ppu->obj_mosaic_size,value); break;
-        case 0x0400004E: break;
-        case 0x0400004F: break;
+        case 0x004C: gba_ppu_write_mosaic_size(&ppu->bg_mosaic_size,value); break;
+        case 0x004D: gba_ppu_write_mosaic_size(&ppu->obj_mosaic_size,value); break;
+        case 0x004E: break;
+        case 0x004F: break;
 
         // Special Effect
-        case 0x04000050: ppu->special_effect.b[0] = value; break;
-        case 0x04000051: ppu->special_effect.b[1] = value & 0x3F; break;
+        case 0x0050: ppu->special_effect = (ppu->special_effect & 0x3F00) | value; break;
+        case 0x0051: ppu->special_effect = ((value & 0x3F) << 0x08) | (ppu->special_effect & 0xFF); break;
         // Alpha Blending
-        case 0x04000052: ppu->ev.a = value & 0x1F; break;
-        case 0x04000053: ppu->ev.b = value & 0x1F; break;
+        case 0x0052: ppu->ev.a = value & 0x1F; break;
+        case 0x0053: ppu->ev.b = value & 0x1F; break;
         
         // Brightness
-        case 0x04000054: ppu->ev.y = value & 0x1F; break;
-        case 0x04000055: break;
-        case 0x04000056: break;
-        case 0x04000057: break;
+        case 0x0054: ppu->ev.y = value & 0x1F; break;
+        case 0x0055: break;
+        case 0x0056: break;
+        case 0x0057: break;
     }
 }
 
-uint8_t gba_ppu_read_register_raw(gba_ppu_t* ppu,uint32_t address){
-    
+uint8_t gba_ppu_read_register_byte(void* data,uint16_t address){
+    gba_ppu_t* ppu = (gba_ppu_t*)data;
+
     uint8_t value = ppu->gba->memory.bus.b[address & 0x03];
 
     switch(address){
         // LCD Control
-        case 0x04000000: value = gba_ppu_read_lcd_control_lsb(ppu); break;
-        case 0x04000001: value = gba_ppu_read_lcd_control_msb(ppu); break;
+        case 0x0000: value = gba_ppu_read_lcd_control_lsb(ppu); break;
+        case 0x0001: value = gba_ppu_read_lcd_control_msb(ppu); break;
         // Green Swap
-        case 0x04000002: value = ppu->green_swap ? 0x01 : 0x00; break;
-        case 0x04000003: value = 0x00; break;
+        case 0x0002: value = ppu->green_swap ? 0x01 : 0x00; break;
+        case 0x0003: value = 0x00; break;
         // LCD Status
-        case 0x04000004: value = gba_ppu_read_lcd_status_lsb(ppu); break;
-        case 0x04000005: value = gba_ppu_read_lcd_status_msb(ppu); break;
+        case 0x0004: value = gba_ppu_read_lcd_status_lsb(ppu); break;
+        case 0x0005: value = gba_ppu_read_lcd_status_msb(ppu); break;
         // VCounter
-        case 0x04000006: value = ppu->scanline; break;
-        case 0x04000007: value = 0x00; break;
+        case 0x0006: value = ppu->scanline; break;
+        case 0x0007: value = 0x00; break;
 
         // BG0 Control
-        case 0x04000008: value = gba_ppu_read_bg_control_lsb(ppu->bg_control + 0); break;
-        case 0x04000009: value = gba_ppu_read_bg_control_msb(ppu->bg_control + 0); break;
+        case 0x0008: value = gba_ppu_read_bg_control_lsb(ppu->bg_control + 0); break;
+        case 0x0009: value = gba_ppu_read_bg_control_msb(ppu->bg_control + 0); break;
         // BG1 Control
-        case 0x0400000A: value = gba_ppu_read_bg_control_lsb(ppu->bg_control + 1); break;
-        case 0x0400000B: value = gba_ppu_read_bg_control_msb(ppu->bg_control + 1); break;
+        case 0x000A: value = gba_ppu_read_bg_control_lsb(ppu->bg_control + 1); break;
+        case 0x000B: value = gba_ppu_read_bg_control_msb(ppu->bg_control + 1); break;
         // BG2 Control
-        case 0x0400000C: value = gba_ppu_read_bg_control_lsb(ppu->bg_control + 2); break;
-        case 0x0400000D: value = gba_ppu_read_bg_control_msb(ppu->bg_control + 2); break;
+        case 0x000C: value = gba_ppu_read_bg_control_lsb(ppu->bg_control + 2); break;
+        case 0x000D: value = gba_ppu_read_bg_control_msb(ppu->bg_control + 2); break;
         // BG3 Control
-        case 0x0400000E: value = gba_ppu_read_bg_control_lsb(ppu->bg_control + 3); break;
-        case 0x0400000F: value = gba_ppu_read_bg_control_msb(ppu->bg_control + 3); break;
+        case 0x000E: value = gba_ppu_read_bg_control_lsb(ppu->bg_control + 3); break;
+        case 0x000F: value = gba_ppu_read_bg_control_msb(ppu->bg_control + 3); break;
 
         // Window0 Inside Control
-        case 0x04000048: value = ppu->win0_mask & 0x3F; break;
+        case 0x0048: value = ppu->win0_mask & 0x3F; break;
         // Window1 Inside Control
-        case 0x04000049: value = ppu->win1_mask & 0x3F; break;
+        case 0x0049: value = ppu->win1_mask & 0x3F; break;
         // Outside Window Control
-        case 0x0400004A: value = ppu->out_win_mask & 0x3F; break;
+        case 0x004A: value = ppu->out_win_mask & 0x3F; break;
         // Object Window Control
-        case 0x0400004B: value = ppu->obj_win_mask & 0x3F; break;
+        case 0x004B: value = ppu->obj_win_mask & 0x3F; break;
 
         // Special Effect
-        case 0x04000050: value = ppu->special_effect.b[0]; break;
-        case 0x04000051: value = ppu->special_effect.b[1] & 0x3F; break;
+        case 0x0050: value = (ppu->special_effect >> 0x00) & 0xFF; break;
+        case 0x0051: value = (ppu->special_effect >> 0x08) & 0x3F; break;
         // Alpha Blending
-        case 0x04000052: value = ppu->ev.a & 0x1F; break;
-        case 0x04000053: value = ppu->ev.b & 0x1F; break;
+        case 0x0052: value = ppu->ev.a & 0x1F; break;
+        case 0x0053: value = ppu->ev.b & 0x1F; break;
     }
     
     return value;
 }
 
 
+void gba_ppu_write_register_halfword(void* data,uint16_t value,uint16_t address){
+    gba_ppu_t* ppu = (gba_ppu_t*)data;
 
-void gba_ppu_write_cram_byte(gba_ppu_t* ppu,uint8_t value,uint32_t address){
-    address &= gba_cram_address_mask;
-    address &= ~0x01;
+    switch(address){
+        // LCD Control
+        case 0x0000: 
+            gba_ppu_write_lcd_control_lsb(ppu,(value >> 0x00) & 0xFF);
+            gba_ppu_write_lcd_control_msb(ppu,(value >> 0x08) & 0xFF);
+            break;
+        // Green Swap
+        case 0x0002: ppu->green_swap = (value & 0x01) != 0x00; break;
 
-    ppu->cram[address | 0x00] = value;
-    ppu->cram[address | 0x01] = value;
-}
+        // LCD Status
+        case 0x0004: 
+            gba_ppu_write_lcd_status_lsb(ppu,(value >> 0x00) & 0xFF);
+            gba_ppu_write_lcd_status_msb(ppu,(value >> 0x08) & 0xFF);
+            break;
+        // VCounter
+        case 0x0006: break;
 
-gba_word_t gba_ppu_read_cram_byte(gba_ppu_t* ppu,uint32_t address){
-    address &= gba_cram_address_mask;
+        // BG0 Control
+        case 0x0008: 
+            gba_ppu_write_bg_control_lsb(ppu->bg_control + 0,(value >> 0x00) & 0xFF);
+            gba_ppu_write_bg_control_msb(ppu->bg_control + 0,(value >> 0x08) & 0xDF);
+            break;
+        // BG1 Control
+        case 0x000A:
+            gba_ppu_write_bg_control_lsb(ppu->bg_control + 1,(value >> 0x00) & 0xFF);
+            gba_ppu_write_bg_control_msb(ppu->bg_control + 1,(value >> 0x08) & 0xDF);
+            break;
 
-    gba_word_t value = {0};
+        // BG2 Control
+        case 0x000C:
+            gba_ppu_write_bg_control_lsb(ppu->bg_control + 2,(value >> 0x00) & 0xFF);
+            gba_ppu_write_bg_control_msb(ppu->bg_control + 2,(value >> 0x08) & 0xFF);
+            break;
+        // BG3 Control
+        case 0x000E:
+            gba_ppu_write_bg_control_lsb(ppu->bg_control + 3,(value >> 0x00) & 0xFF);
+            gba_ppu_write_bg_control_msb(ppu->bg_control + 3,(value >> 0x08) & 0xFF);
+            break;
+        
+        // BG0 X Scrolling
+        case 0x0010: ppu->bg_scroll[0].x = value & 0x1FF; break;
+        // BG0 Y Scrolling
+        case 0x0012: ppu->bg_scroll[0].y = value & 0x1FF; break;
 
-    value.b[0] = ppu->cram[address];
-    value.b[1] = value.b[0];
-    value.b[2] = value.b[0];
-    value.b[3] = value.b[0];
+        // BG1 X Scrolling
+        case 0x0014: ppu->bg_scroll[1].x = value & 0x1FF; break;
+        // BG1 Y Scrolling
+        case 0x0016: ppu->bg_scroll[1].y = value & 0x1FF; break;
 
-    return value;
-}
+        // BG2 X Scrolling
+        case 0x0018: ppu->bg_scroll[2].x = value & 0x1FF; break;
+        // BG2 Y Scrolling
+        case 0x001A: ppu->bg_scroll[2].y = value & 0x1FF; break;
 
+        // BG3 X Scrolling
+        case 0x001C: ppu->bg_scroll[3].x = value & 0x1FF; break;
+        // BG3 Y Scrolling
+        case 0x001E: ppu->bg_scroll[3].y = value & 0x1FF; break;
 
-void gba_ppu_write_cram_halfword(gba_ppu_t* ppu,gba_halfword_t value,uint32_t address){
-    address &= gba_cram_address_mask;
-    address &= ~0x01;
+        // BG2 DX
+        case 0x0020: ppu->bg2_affine.dx = value; break;
+        // BG2 DMX
+        case 0x0022: ppu->bg2_affine.dmx = value; break;
 
-    ppu->cram[address | 0x00] = value.b[0];
-    ppu->cram[address | 0x01] = value.b[1];
-}
+        // BG2 DY
+        case 0x0024: ppu->bg2_affine.dy = value; break;
+        // BG2 DMY
+        case 0x0026: ppu->bg2_affine.dmy = value; break;
 
-gba_word_t gba_ppu_read_cram_halfword(gba_ppu_t* ppu,uint32_t address){
-    address &= gba_cram_address_mask;
-    address &= ~0x01;
+        // BG2 X
+        case 0x0028: case 0x002A:
+            gba_ppu_write_affine_x_halfword(&ppu->bg2_affine,address,value);
+            break;
 
-    gba_word_t value = {0};
+        // BG2 Y
+        case 0x002C: case 0x002E:
+            gba_ppu_write_affine_y_halfword(&ppu->bg2_affine,address,value);
+            break;
 
-    value.b[0] = ppu->cram[address | 0x00];
-    value.b[1] = ppu->cram[address | 0x01];
-    value.b[2] = value.b[0];
-    value.b[3] = value.b[1];
+        // BG3 DX
+        case 0x0030: ppu->bg3_affine.dx = value; break;
+        // BG3 DMX
+        case 0x0032: ppu->bg3_affine.dmx = value; break;
+        
+        // BG3 DY
+        case 0x0034: ppu->bg3_affine.dy = value; break;
+        // BG3 DMY
+        case 0x0036: ppu->bg3_affine.dmy = value; break;
 
-    return value;
-}
+        // BG3 X
+        case 0x0038: case 0x003A:
+            gba_ppu_write_affine_x_halfword(&ppu->bg3_affine,address,value);
+            break;
 
+        // BG3 Y
+        case 0x003C: case 0x003E:
+            gba_ppu_write_affine_y_halfword(&ppu->bg3_affine,address,value);
+            break;
 
-void gba_ppu_write_cram_word(gba_ppu_t* ppu,gba_word_t value,uint32_t address){
-    address &= gba_cram_address_mask;
-    address &= ~0x03;
+        // Window0 Horizontal
+        case 0x0040: 
+            ppu->win_rect[0].max_x = (value >> 0x00) & 0xFF;
+            ppu->win_rect[0].min_x = (value >> 0x08) & 0xFF;
+            break;
+        // Window1 Horizontal
+        case 0x0042:
+            ppu->win_rect[1].max_x = (value >> 0x00) & 0xFF;
+            ppu->win_rect[1].min_x = (value >> 0x08) & 0xFF;
+            break;
 
-    ppu->cram[address | 0x00] = value.b[0];
-    ppu->cram[address | 0x01] = value.b[1];
-    ppu->cram[address | 0x02] = value.b[2];
-    ppu->cram[address | 0x03] = value.b[3];
-}
+        // Window0 Vertical
+        case 0x0044:
+            ppu->win_rect[0].max_y = (value >> 0x00) & 0xFF;
+            ppu->win_rect[0].min_y = (value >> 0x08) & 0xFF;
+            break;
+        // Window1 Vertical
+        case 0x0046:
+            ppu->win_rect[1].max_y = (value >> 0x00) & 0xFF;
+            ppu->win_rect[1].min_y = (value >> 0x08) & 0xFF;
+            break;
 
-gba_word_t gba_ppu_read_cram_word(gba_ppu_t* ppu,uint32_t address){
-    address &= gba_cram_address_mask;
-    address &= ~0x03;
+        // Window0 Inside Control
+        // Window1 Inside Control
+        case 0x0048:
+            ppu->win0_mask = (value >> 0x00) & 0x3F;
+            ppu->win1_mask = (value >> 0x08) & 0x3F;
+            break;
+        // Outside Window Control
+        // Object Window Control
+        case 0x004A:
+            ppu->out_win_mask = (value >> 0x00) & 0x3F;
+            ppu->obj_win_mask = (value >> 0x08) & 0x3F;
+            break;
 
-    gba_word_t value = {0};
+        // Mosaic Size
+        case 0x004C:
+            gba_ppu_write_mosaic_size(&ppu->bg_mosaic_size,(value >> 0x00) & 0xFF);
+            gba_ppu_write_mosaic_size(&ppu->obj_mosaic_size,(value >> 0x08) & 0xFF);
+            break;
+        case 0x004E:
+            break;
 
-    value.b[0] = ppu->cram[address | 0x00];
-    value.b[1] = ppu->cram[address | 0x01];
-    value.b[2] = ppu->cram[address | 0x02];
-    value.b[3] = ppu->cram[address | 0x03];
-
-    return value;
-}
-
-
-
-void gba_ppu_write_vram_byte(gba_ppu_t* ppu,uint8_t value,uint32_t address){
-    address &= gba_vram_address_mask;
-    address &= ~0x01;
-    
-    if(address >= gba_vram_length) address = 0x10000 + (address & 0x7FFF);
-
-    if((address < 0x10000) || (ppu->lcd_control.bg_mode >= 3 && address < 0x14000)){
-
-        ppu->vram[address | 0x00] = value;
-        ppu->vram[address | 0x01] = value;
+        // Special Effect
+        case 0x0050: ppu->special_effect = value & 0x3FFF; break;
+        // Alpha Blending
+        case 0x0052: 
+            ppu->ev.a = (value >> 0x00) & 0x1F;
+            ppu->ev.b = (value >> 0x08) & 0x1F;
+            break;
+        
+        // Brightness
+        case 0x0054: ppu->ev.y = value & 0x1F; break;
+        case 0x0056: break;
     }
 }
 
-gba_word_t gba_ppu_read_vram_byte(gba_ppu_t* ppu,uint32_t address){
-    address &= gba_vram_address_mask;
+uint16_t gba_ppu_read_register_halfword(void* data,uint16_t address){
+    gba_ppu_t* ppu = (gba_ppu_t*)data;
+
+    uint16_t value = (ppu->gba->memory.bus.v >> ((address & 0x02) << 0x03)) & 0xFFFF;
+
+    switch(address){
+        // LCD Control
+        case 0x0000: 
+            value = (
+                (gba_ppu_read_lcd_control_lsb(ppu) << 0x00) |
+                (gba_ppu_read_lcd_control_msb(ppu) << 0x08)
+            );
+            break;
+        // Green Swap
+        case 0x0002: value = ppu->green_swap; break;
+
+        // LCD Status
+        case 0x0004:
+            value = (
+                (gba_ppu_read_lcd_status_lsb(ppu) << 0x00) |
+                (gba_ppu_read_lcd_status_msb(ppu) << 0x08)
+            );
+            break;
+        // VCounter
+        case 0x0006: value = ppu->scanline; break;
+
+        // BG0 Control
+        case 0x0008: 
+            value = (
+                (gba_ppu_read_bg_control_lsb(ppu->bg_control + 0) << 0x00) |
+                (gba_ppu_read_bg_control_msb(ppu->bg_control + 0) << 0x08)
+            );
+            break;
+        // BG1 Control
+        case 0x000A: 
+            value = (
+                (gba_ppu_read_bg_control_lsb(ppu->bg_control + 1) << 0x00) |
+                (gba_ppu_read_bg_control_msb(ppu->bg_control + 1) << 0x08)
+            );
+            break;
+
+        // BG2 Control
+        case 0x000C:
+            value = (
+                (gba_ppu_read_bg_control_lsb(ppu->bg_control + 2) << 0x00) |
+                (gba_ppu_read_bg_control_msb(ppu->bg_control + 2) << 0x08)
+            );
+            break;
+        // BG3 Control
+        case 0x000E:
+            value = (
+                (gba_ppu_read_bg_control_lsb(ppu->bg_control + 3) << 0x00) |
+                (gba_ppu_read_bg_control_msb(ppu->bg_control + 3) << 0x08)
+            );
+            break;
+
+        // Window0 Inside Control
+        // Window1 Inside Control
+        case 0x0048: value = ((ppu->win1_mask & 0x3F) << 0x08) | (ppu->win0_mask & 0x3F); break;
+        // Outside Window Control
+        // Object Window Control
+        case 0x004A: value = ((ppu->obj_win_mask & 0x3F) << 0x08) | (ppu->out_win_mask & 0x3F); break;
+
+        // Special Effect
+        case 0x0050: value = ppu->special_effect & 0x3FFF; break;
+        // Alpha Blending
+        case 0x0052: value = ((ppu->ev.b & 0x1F) << 0x08) | (ppu->ev.a & 0x1F); break;
+    }
+
+    return value;
+}
+
+
+void gba_ppu_write_register_word(void* data,uint32_t value,uint16_t address){
+    gba_ppu_t* ppu = (gba_ppu_t*)data;
+
+    switch(address){
+        // LCD Control / Green Swap
+        case 0x0000: 
+            gba_ppu_write_lcd_control_lsb(ppu,(value >> 0x00) & 0xFF);
+            gba_ppu_write_lcd_control_msb(ppu,(value >> 0x08) & 0xFF);
+            ppu->green_swap = (value >> 0x10) & 0x01;
+            break;
+
+        // LCD Status / VCounter
+        case 0x0004: 
+            gba_ppu_write_lcd_status_lsb(ppu,(value >> 0x00) & 0xFF);
+            gba_ppu_write_lcd_status_msb(ppu,(value >> 0x08) & 0xFF);
+            break;
+
+        // BG0 Control / BG1 Control
+        case 0x0008: 
+            gba_ppu_write_bg_control_lsb(ppu->bg_control + 0,(value >> 0x00) & 0xFF);
+            gba_ppu_write_bg_control_msb(ppu->bg_control + 0,(value >> 0x08) & 0xDF);
+            gba_ppu_write_bg_control_lsb(ppu->bg_control + 1,(value >> 0x10) & 0xFF);
+            gba_ppu_write_bg_control_msb(ppu->bg_control + 1,(value >> 0x18) & 0xDF);
+            break;
+
+        // BG2 Control / BG3 Control
+        case 0x000C:
+            gba_ppu_write_bg_control_lsb(ppu->bg_control + 2,(value >> 0x00) & 0xFF);
+            gba_ppu_write_bg_control_msb(ppu->bg_control + 2,(value >> 0x08) & 0xFF);
+            gba_ppu_write_bg_control_lsb(ppu->bg_control + 3,(value >> 0x10) & 0xFF);
+            gba_ppu_write_bg_control_msb(ppu->bg_control + 3,(value >> 0x18) & 0xFF);
+            break;
+        
+        // BG0 X Scrolling / BG0 Y Scrolling
+        case 0x0010:
+            ppu->bg_scroll[0].x = (value >> 0x00) & 0x1FF;
+            ppu->bg_scroll[0].y = (value >> 0x10) & 0x1FF;
+            break;
+
+        // BG1 X Scrolling / BG1 Y Scrolling
+        case 0x0014:
+            ppu->bg_scroll[1].x = (value >> 0x00) & 0x1FF;
+            ppu->bg_scroll[1].y = (value >> 0x10) & 0x1FF;
+            break;
+
+        // BG2 X Scrolling / BG2 Y Scrolling
+        case 0x0018:
+            ppu->bg_scroll[2].x = (value >> 0x00) & 0x1FF;
+            ppu->bg_scroll[2].y = (value >> 0x10) & 0x1FF;
+            break;
+
+        // BG3 X Scrolling / BG3 Y Scrolling
+        case 0x001C:
+            ppu->bg_scroll[3].x = (value >> 0x00) & 0x1FF;
+            ppu->bg_scroll[3].y = (value >> 0x10) & 0x1FF;
+            break;
+
+        // BG2 DX / BG2 DMX
+        case 0x0020:
+            ppu->bg2_affine.dx = (value >> 0x00) & 0xFFFF;
+            ppu->bg2_affine.dmx = (value >> 0x10) & 0xFFFF;
+            break;
+
+        // BG2 DY / BG2 DMY
+        case 0x0024:
+            ppu->bg2_affine.dy = (value >> 0x00) & 0xFFFF;
+            ppu->bg2_affine.dmy = (value >> 0x10) & 0xFFFF;
+            break;
+
+        // BG2 X
+        case 0x0028:
+            gba_ppu_write_affine_x_word(&ppu->bg2_affine,value);
+            break;
+
+        // BG2 Y
+        case 0x002C:
+            gba_ppu_write_affine_y_word(&ppu->bg2_affine,value);
+            break;
+
+        // BG3 DX / BG3 DMX
+        case 0x0030:
+            ppu->bg3_affine.dx = (value >> 0x00) & 0xFFFF;
+            ppu->bg3_affine.dmx = (value >> 0x10) & 0xFFFF;
+            break; 
+        
+        // BG3 DY / BG3 DMY
+        case 0x0034:
+            ppu->bg3_affine.dy = (value >> 0x00) & 0xFFFF;
+            ppu->bg3_affine.dmy = (value >> 0x10) & 0xFFFF;
+            break;
+
+        // BG3 X
+        case 0x0038:
+            gba_ppu_write_affine_x_word(&ppu->bg3_affine,value);
+            break;
+
+        // BG3 Y
+        case 0x003C:
+            gba_ppu_write_affine_y_word(&ppu->bg3_affine,value);
+            break;
+
+        // Window0 Horizontal / Window1 Horizontal
+        case 0x0040: 
+            ppu->win_rect[0].max_x = (value >> 0x00) & 0xFF;
+            ppu->win_rect[0].min_x = (value >> 0x08) & 0xFF;
+            ppu->win_rect[1].max_x = (value >> 0x10) & 0xFF;
+            ppu->win_rect[1].min_x = (value >> 0x18) & 0xFF;
+            break;
+
+        // Window0 Vertical / Window1 Vertical
+        case 0x0044:
+            ppu->win_rect[0].max_y = (value >> 0x00) & 0xFF;
+            ppu->win_rect[0].min_y = (value >> 0x08) & 0xFF;
+            ppu->win_rect[1].max_y = (value >> 0x10) & 0xFF;
+            ppu->win_rect[1].min_y = (value >> 0x18) & 0xFF;
+            break;
+
+        // Window0 Inside Control / Window1 Inside Control / Outside Window Control / Object Window Control
+        case 0x0048:
+            ppu->win0_mask = (value >> 0x00) & 0x3F;
+            ppu->win1_mask = (value >> 0x08) & 0x3F;
+            ppu->out_win_mask = (value >> 0x10) & 0x3F;
+            ppu->obj_win_mask = (value >> 0x18) & 0x3F;
+            break;
+
+        // Mosaic Size
+        case 0x004C:
+            gba_ppu_write_mosaic_size(&ppu->bg_mosaic_size,(value >> 0x00) & 0xFF);
+            gba_ppu_write_mosaic_size(&ppu->obj_mosaic_size,(value >> 0x08) & 0xFF);
+            break;
+
+        // Special Effect / Alpha Blending
+        case 0x0050:
+            ppu->special_effect = (value >> 0x00) & 0x3FFF;
+            ppu->ev.a = (value >> 0x10) & 0x1F;
+            ppu->ev.b = (value >> 0x18) & 0x1F;
+            break;
+        
+        // Brightness
+        case 0x0054: ppu->ev.y = value & 0x1F; break;
+    }    
+}
+
+uint32_t gba_ppu_read_register_word(void* data,uint16_t address){
+    gba_ppu_t* ppu = (gba_ppu_t*)data;
+
+    uint32_t value = ppu->gba->memory.bus.v;
+
+    switch(address){
+        // LCD Control / Green Swap
+        case 0x0000: 
+            value = (
+                (gba_ppu_read_lcd_control_lsb(ppu) << 0x00) |
+                (gba_ppu_read_lcd_control_msb(ppu) << 0x08) |
+                (ppu->green_swap << 0x10)
+            );
+            break;
+
+        // LCD Status / VCounter
+        case 0x0004:
+            value = (
+                (gba_ppu_read_lcd_status_lsb(ppu) << 0x00) |
+                (gba_ppu_read_lcd_status_msb(ppu) << 0x08) |
+                (ppu->scanline << 0x10)
+            );
+            break;
+
+        // BG0 Control / BG1 Control
+        case 0x0008: 
+            value = (
+                (gba_ppu_read_bg_control_lsb(ppu->bg_control + 0) << 0x00) |
+                (gba_ppu_read_bg_control_msb(ppu->bg_control + 0) << 0x08) |
+                (gba_ppu_read_bg_control_lsb(ppu->bg_control + 1) << 0x10) |
+                (gba_ppu_read_bg_control_msb(ppu->bg_control + 1) << 0x18)
+            );
+            break;
+
+        // BG2 Control / BG3 Control
+        case 0x000C:
+            value = (
+                (gba_ppu_read_bg_control_lsb(ppu->bg_control + 2) << 0x00) |
+                (gba_ppu_read_bg_control_msb(ppu->bg_control + 2) << 0x08) |
+                (gba_ppu_read_bg_control_lsb(ppu->bg_control + 3) << 0x10) |
+                (gba_ppu_read_bg_control_msb(ppu->bg_control + 3) << 0x18)
+            );
+            break;
+
+        // Window0 Inside Control / Window1 Inside Control / Outside Window Control / Object Window Control
+        case 0x0048:
+            value = (
+                ((ppu->win0_mask & 0x3F) << 0x00) |
+                ((ppu->win1_mask & 0x3F) << 0x08) |
+                ((ppu->out_win_mask & 0x3F) << 0x10) |
+                ((ppu->obj_win_mask & 0x3F) << 0x18)
+            );
+            break;
+
+        // Special Effect / Alpha Blending
+        case 0x0050: 
+            value = (
+                ((ppu->special_effect & 0x3FFF) << 0x00) |
+                ((ppu->ev.a & 0x1F) << 0x10) |
+                ((ppu->ev.b & 0x1F) << 0x18)
+            );
+            break;
+    }
     
-    if(address >= gba_vram_length) address = 0x10000 + (address & 0x7FFF);
-
-    gba_word_t value = {0};
-
-    value.b[0] = ppu->vram[address];
-    value.b[1] = value.b[0];
-    value.b[2] = value.b[0];
-    value.b[3] = value.b[0];
-
     return value;
 }
-
-
-void gba_ppu_write_vram_halfword(gba_ppu_t* ppu,gba_halfword_t value,uint32_t address){
-    address &= gba_vram_address_mask;
-
-    if(address >= gba_vram_length) address = 0x10000 + (address & 0x7FFF);
-
-    address &= ~0x01;
-
-    ppu->vram[address | 0x00] = value.b[0];
-    ppu->vram[address | 0x01] = value.b[1];
-}
-
-gba_word_t gba_ppu_read_vram_halfword(gba_ppu_t* ppu,uint32_t address){
-    address &= gba_vram_address_mask;
-
-    if(address >= gba_vram_length) address = 0x10000 + (address & 0x7FFF);
-
-    address &= ~0x01;
-
-    gba_word_t value = {0};
-
-    value.b[0] = ppu->vram[address | 0x00];
-    value.b[1] = ppu->vram[address | 0x01];
-    value.b[2] = value.b[0];
-    value.b[3] = value.b[1];
-
-    return value;
-}
-
-
-void gba_ppu_write_vram_word(gba_ppu_t* ppu,gba_word_t value,uint32_t address){
-    address &= gba_vram_address_mask;
-
-    if(address >= gba_vram_length) address = 0x10000 + (address & 0x7FFF);
-
-    address &= ~0x03;
-
-    ppu->vram[address | 0x00] = value.b[0];
-    ppu->vram[address | 0x01] = value.b[1];
-    ppu->vram[address | 0x02] = value.b[2];
-    ppu->vram[address | 0x03] = value.b[3];
-}
-
-gba_word_t gba_ppu_read_vram_word(gba_ppu_t* ppu,uint32_t address){
-    address &= gba_vram_address_mask;
-
-    if(address >= gba_vram_length) address = 0x10000 + (address & 0x7FFF);
-
-    address &= ~0x03;
-
-    gba_word_t value = {0};
-
-    value.b[0] = ppu->vram[address | 0x00];
-    value.b[1] = ppu->vram[address | 0x01];
-    value.b[2] = ppu->vram[address | 0x02];
-    value.b[3] = ppu->vram[address | 0x03];
-
-    return value;
-}
-
-
-
-void gba_ppu_write_oam_byte(gba_ppu_t* ppu,uint8_t value,uint32_t address){
-    emu_unused(ppu);
-    emu_unused(value);
-    emu_unused(address);
-
-    // 8-bit writes to OAM are ignored
-}
-
-void gba_ppu_write_oam_halfword(gba_ppu_t* ppu,gba_halfword_t value,uint32_t address){
-    address &= gba_oam_address_mask;
-    address &= ~0x01;
-
-    ppu->oam[address | 0x00] = value.b[0];
-    ppu->oam[address | 0x01] = value.b[1];
-}
-
-void gba_ppu_write_oam_word(gba_ppu_t* ppu,gba_word_t value,uint32_t address){
-    address &= gba_oam_address_mask;
-    address &= ~0x03;
-
-    ppu->oam[address | 0x00] = value.b[0];
-    ppu->oam[address | 0x01] = value.b[1];
-    ppu->oam[address | 0x02] = value.b[2];
-    ppu->oam[address | 0x03] = value.b[3];
-}
-
-
-gba_word_t gba_ppu_read_oam(gba_ppu_t* ppu,uint32_t address){
-    address &= gba_oam_address_mask;
-    address &= ~0x03;
-
-    gba_word_t value = {0};
-
-    value.b[0] = ppu->oam[address | 0x00];
-    value.b[1] = ppu->oam[address | 0x01];
-    value.b[2] = ppu->oam[address | 0x02];
-    value.b[3] = ppu->oam[address | 0x03];
-
-    return value;
-}
-
 
 
 void gba_ppu_reset(gba_ppu_t* ppu){
@@ -1599,7 +1886,7 @@ void gba_ppu_reset(gba_ppu_t* ppu){
     memset(&ppu->bg_mosaic_size,0x00,sizeof(ppu->bg_mosaic_size));
     memset(&ppu->obj_mosaic_size,0x00,sizeof(ppu->obj_mosaic_size));
 
-    ppu->special_effect.v = 0x00;
+    ppu->special_effect = 0x00;
 
     memset(&ppu->ev,0x00,sizeof(ppu->ev));
 

@@ -190,7 +190,7 @@ void gba_predict_ajust_access(gba_t* gba,gba_predict_access_t* access){
             }
             // VRAM
             else if(page == 0x06){
-                uint32_t address = access->address & gba_vram_address_mask;
+                uint32_t address = access->address & 0x1FFFF;
 
                 if(address >= gba_vram_length) address = 0x10000 + (address & 0x7FFF);
 

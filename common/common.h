@@ -112,6 +112,7 @@ void ring_buffer_free(ring_buffer_t* rb);
 
 bool save_file(const char* filename,void* data,size_t len);
 bool load_file(const char* filename,void** data,size_t* len);
+bool load_save_file(const char* filename,void* dst,size_t len);
 
 uint32_t crc32(const uint8_t* buffer,size_t len);
 

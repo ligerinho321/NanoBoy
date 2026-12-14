@@ -120,7 +120,7 @@ void gba_flash_write(gba_flash_t* flash,uint8_t value,uint32_t address){
                         memset(flash->data,0xFF,flash->length);
                     }
                     else if(value == gba_flash_erase_sector_command){
-                        memset(flash->data + (address & 0xF000),0xFF,0x1000);
+                        memset(flash->bank_ptr + (address & 0xF000),0xFF,0x1000);
                     }
 
                     flash->mode_state = gba_flash_wait_mode_state;

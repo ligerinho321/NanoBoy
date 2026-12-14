@@ -11,13 +11,10 @@ void gba_prefetch_init(gba_prefetch_t* prefetch,gba_t* gba){
 void gba_prefetch_clock(gba_prefetch_t* prefetch,int cycles){
 
     // Even if prefetch is disabled via WAITCNT, it still completes the current fetch.
-    if(!*prefetch->enabled && !prefetch->countdown) return;
 
     // Does prefetch not work when the code is executing outside of ROM?
-    if(!prefetch->head || !prefetch->tail) return;
 
     // When the prefetch is full, it only starts working again once it is completely empty.
-    if(prefetch->full) return;
 
     prefetch->clocked = true;
 
@@ -85,9 +82,9 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
     if(!(address & 0x1FFFF)){
         access &= ~gba_sequential_access;
 
-        uint8_t cycles = gba_prefetch_reset(prefetch);
-        
-        gba_schedule_run(prefetch->gba,cycles);
+        if(prefetch->head > 0 && gba_prefetch_reset(prefetch)){
+            gba_schedule_run(prefetch->gba,1);
+        }
     }
     else if(prefetch->full && prefetch->length == 0){
         prefetch->full = false;
@@ -99,7 +96,11 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
 
         if(address != prefetch->head){
 
-            uint8_t cycles = gba_prefetch_reset(prefetch);
+            uint8_t cycles = 0;
+
+            if(prefetch->head > 0){
+                cycles += gba_prefetch_reset(prefetch);
+            }
 
             prefetch->head = address;
             prefetch->tail = address;
@@ -159,7 +160,10 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
             --prefetch->length;
 
             gba_schedule_run(prefetch->gba,1);
-            gba_prefetch_clock(prefetch,1);
+            
+            if(gba_prefetch_need_clock(prefetch)){
+                gba_prefetch_clock(prefetch,1);
+            }
         }
         else{
             if(*prefetch->enabled || prefetch->countdown){
@@ -172,7 +176,10 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
     }
     else{
         gba_schedule_run(prefetch->gba,1);
-        gba_prefetch_clock(prefetch,1);
+
+        if(gba_prefetch_need_clock(prefetch)){
+            gba_prefetch_clock(prefetch,1);
+        }
     }
 }
 

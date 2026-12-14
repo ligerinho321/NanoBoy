@@ -66,7 +66,7 @@ void gba_schedule_run(gba_t* gba,int cycles){
             case gba_event_dma3_pending:
             {
                 uint8_t index = event->id - gba_event_dma0_pending;
-                gba->dma.channel[index].pending = true;
+                gba->dma.pending |= 0x01 << index;
                 gba_schedule_remove(gba,event->id);
                 break;
             }

@@ -39,6 +39,10 @@ void gb_object_viewer_t::uninit(){
     gb_ppu_remove_handler(gb,&ppu_handler);
 
     SDL_DestroyTexture(bg_texture);
+
+    for(int i = 0; i < gb_oam_objects; ++i){
+        objects[i].uninit();
+    }
 }
 
 

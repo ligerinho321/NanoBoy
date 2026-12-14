@@ -20,12 +20,6 @@ private:
 
         uint64_t timestamp = 0;
         SDL_Texture* screenshot = nullptr;
-
-        ~slot_t(){
-            if(screenshot != nullptr){
-                SDL_DestroyTexture(screenshot);
-            }
-        }
     };
 
     struct slot_shortcurt_t {
@@ -46,6 +40,7 @@ private:
 
 public:
     void init(nanoboy_t* _nanoboy);
+    void uninit();
 
     void update_console();
     
