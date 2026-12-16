@@ -49,6 +49,16 @@ typedef struct _gba_t {
     gba_io_descriptor_t register_descriptor;
 } gba_t;
 
+
+#define gba_add_cycles(gba,cycles){                                 \
+    uint64_t next_cycle = (gba)->cycle + cycles;                    \
+    gba_schedule_t* schedule = &(gba)->schedule;                    \
+    if(__builtin_expect(next_cycle >= schedule->pending->cycle,0)){ \
+        gba_schedule_clock(schedule,next_cycle);                    \
+    }                                                               \
+    (gba)->cycle = next_cycle;                                      \
+}
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -64,7 +74,9 @@ void gba_set_speed(gba_t* gba,float new_speed);
 void gba_pause(gba_t* gba,bool paused);
 
 void gba_execute_frame(gba_t* gba);
+
 void gba_execute_step(gba_t* gba);
+void gba_execute_step_scanline(gba_t* gba);
 void gba_execute_step_frame(gba_t* gba);
 
 void gba_write_register_byte(void* data,uint8_t value,uint16_t address);

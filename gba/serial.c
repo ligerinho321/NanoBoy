@@ -79,12 +79,15 @@ void gba_serial_fifo_clear(gba_serial_fifo_t* fifo){
 }
 
 
-void gba_serial_transfer(gba_serial_t* serial){
+void gba_serial_transfer(gba_t* gba){
+
+    gba_serial_t* serial = &gba->serial;
+
     if(serial->mode != gba_serial_normal8_mode && serial->mode != gba_serial_normal32_mode) return;
 
     if(!(serial->siocnt & siocnt_start_flag) || !(serial->siocnt & siocnt_shift_clock_flag)) return;
 
-    if(serial->start_cycle >= serial->gba->cycle) return;
+    if(serial->start_cycle >= gba->cycle) return;
 
     // 16MHZ / 256KHZ -> 64 cycles per bit
     // 16MHZ / 2MHZ   ->  8 cycles per bit
@@ -93,7 +96,7 @@ void gba_serial_transfer(gba_serial_t* serial){
 
     uint8_t length = (serial->siocnt & siocnt_normal_data_length_flag) ? 32 : 8;
 
-    uint64_t cycles = serial->gba->cycle - serial->start_cycle;
+    uint64_t cycles = gba->cycle - serial->start_cycle;
 
     uint32_t steps = cycles >> shift;
 
@@ -154,10 +157,10 @@ void gba_serial_transfer(gba_serial_t* serial){
         }
 
         if(serial->siocnt & siocnt_irq_enabled_flag){
-            gba_interrupt_request(serial->gba,gba_interrupt_serial_flag,0);
+            gba_interrupt_request(gba,gba_interrupt_serial_flag,0);
         }
 
-        gba_schedule_remove(serial->gba,gba_event_serial_transfer);
+        gba_schedule_remove(gba,gba_event_serial_transfer);
     }
     else{
         serial->start_cycle += (uint64_t)steps << shift;
@@ -503,7 +506,7 @@ void gba_serial_write_register_byte(void* data,uint8_t value,uint16_t address){
 uint8_t gba_serial_read_register_byte(void* data,uint16_t address){
     gba_serial_t* serial = (gba_serial_t*)data;
 
-    uint8_t value = serial->gba->memory.bus.b[address & 0x03];
+    uint8_t value = gba_memory_bus_byte(&serial->gba->memory,address);
 
     switch(address){
         case 0x0120: value = (serial->data[0] >> 0x00) & 0xFF; break;
@@ -653,7 +656,7 @@ void gba_serial_write_register_halfword(void* data,uint16_t value,uint16_t addre
 uint16_t gba_serial_read_register_halfword(void* data,uint16_t address){
     gba_serial_t* serial = (gba_serial_t*)data;
 
-    uint16_t value = serial->gba->memory.bus.v >> ((address & 0x02) << 0x03);
+    uint16_t value = gba_memory_bus_halfword(&serial->gba->memory,address);
 
     switch(address){
         case 0x0120: value = serial->data[0]; break;
@@ -774,7 +777,7 @@ void gba_serial_write_register_word(void* data,uint32_t value,uint16_t address){
 uint32_t gba_serial_read_register_word(void* data,uint16_t address){
     gba_serial_t* serial = (gba_serial_t*)data;
 
-    uint32_t value = serial->gba->memory.bus.v;
+    uint32_t value = gba_memory_bus_word(&serial->gba->memory);
 
     switch(address){
         case 0x0120:

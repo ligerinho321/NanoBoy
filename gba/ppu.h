@@ -172,9 +172,9 @@ void gba_ppu_add_handler(gba_t* gba,gba_ppu_handler_t* handler);
 void gba_ppu_remove_handler(gba_t* gba,gba_ppu_handler_t* handler);
 
 
-void gba_ppu_hblank(gba_ppu_t* ppu);
-void gba_ppu_end_scanline(gba_ppu_t* ppu);
-void gba_ppu_scanline_match(gba_ppu_t* ppu);
+void gba_ppu_hblank(gba_t* gba);
+void gba_ppu_end_scanline(gba_t* gba);
+void gba_ppu_scanline_match(gba_t* gba);
 
 
 void gba_ppu_write_register_byte(void* data,uint8_t value,uint16_t address);

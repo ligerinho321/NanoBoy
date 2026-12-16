@@ -42,6 +42,27 @@ void gba_dma_init(gba_dma_t* dma,gba_t* gba){
 }
 
 
+void gba_dma_ch0_pending(gba_t* gba){
+    gba->dma.pending |= 0x01;
+    gba_schedule_remove(gba,gba_event_dma_ch0_pending);
+}
+
+void gba_dma_ch1_pending(gba_t* gba){
+    gba->dma.pending |= 0x02;
+    gba_schedule_remove(gba,gba_event_dma_ch1_pending);
+}
+
+void gba_dma_ch2_pending(gba_t* gba){
+    gba->dma.pending |= 0x04;
+    gba_schedule_remove(gba,gba_event_dma_ch2_pending);
+}
+
+void gba_dma_ch3_pending(gba_t* gba){
+    gba->dma.pending |= 0x08;
+    gba_schedule_remove(gba,gba_event_dma_ch3_pending);
+}
+
+
 void gba_dma_trigger_channel(gba_dma_t* dma,uint8_t index,uint8_t trigger){
     gba_dma_channel_t* channel = dma->channel + index;
 
@@ -58,7 +79,7 @@ void gba_dma_trigger_channel(gba_dma_t* dma,uint8_t index,uint8_t trigger){
             }
         }
 
-        gba_schedule_add(dma->gba,gba_event_dma0_pending + index,dma->gba->cycle + delay);
+        gba_schedule_add(dma->gba,gba_event_dma_ch0_pending + index,dma->gba->cycle + delay);
     }
 }
 
@@ -70,7 +91,7 @@ void gba_dma_trigger(gba_dma_t* dma,uint8_t trigger){
 
 
 static inline void gba_dma_idle_cycle(gba_dma_t* dma){
-    gba_schedule_run(dma->gba,1);
+    gba_add_cycles(dma->gba,1);
     
     gba_prefetch_t* prefetch = &dma->gba->prefetch;
     
@@ -212,7 +233,7 @@ void gba_dma_execute_channel(gba_dma_t* dma,uint8_t index){
             }
         }
         else{
-            gba_memory_access(memory,1);
+            gba_memory_access(dma->gba,1);
             if(word){
                 value = channel->bus;
             }
@@ -497,7 +518,7 @@ uint8_t gba_dma_read_register_byte(void* data,uint16_t address){
 
     gba_dma_t* dma = (gba_dma_t*)data;
 
-    uint8_t value = dma->gba->memory.bus.b[address & 0x03];
+    uint8_t value = gba_memory_bus_byte(&dma->gba->memory,address);
 
     switch(address){
         // DMA0 Count
@@ -617,7 +638,7 @@ void gba_dma_write_register_halfword(void* data,uint16_t value,uint16_t address)
 uint16_t gba_dma_read_register_halfword(void* data,uint16_t address){
     gba_dma_t* dma = (gba_dma_t*)data;
 
-    uint16_t value = dma->gba->memory.bus.v >> ((address & 0x02) << 0x03);
+    uint16_t value = gba_memory_bus_halfword(&dma->gba->memory,address);
 
     switch(address){
         // DMA0 Count
@@ -742,7 +763,7 @@ void gba_dma_write_register_word(void* data,uint32_t value,uint16_t address){
 uint32_t gba_dma_read_register_word(void* data,uint16_t address){
     gba_dma_t* dma = (gba_dma_t*)data;
 
-    uint32_t value = dma->gba->memory.bus.v;
+    uint32_t value = gba_memory_bus_word(&dma->gba->memory);
 
     switch(address){
         // DMA0 Count / DMA0 Control

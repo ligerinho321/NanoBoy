@@ -6,9 +6,222 @@
 gba_cpu_arm_callback_t gba_cpu_arm_table[4096] = {NULL};
 uint8_t gba_arm_category[4096] = {0};
 
+static inline __attribute__((always_inline))
+void gba_cpu_arm_dp_core(gba_cpu_t* cpu,uint32_t opcode,uint8_t op,bool sf,bool imm,bool sr,uint8_t st){
+    uint8_t rn = (opcode >> 16) & 15;
+    uint8_t rd = (opcode >> 12) & 15;
+    uint32_t op1 = cpu->r[rn];
+    uint32_t op2 = 0;
+    bool carry = cpu->cpsr & gba_cpu_carry_flag;
+
+    if(imm){
+        uint32_t shift = (opcode >> 7) & 30;
+
+        op2 = opcode & 255;
+
+        if(shift){
+            op2 = (op2 >> shift) | (op2 << (32 - shift));
+            carry = op2 & (1 << 31);
+        }
+    }
+    else{
+        uint8_t rm = opcode & 15;
+        op2 = cpu->r[rm];
+
+        uint8_t shift = 0x00;
+
+        if(sr){
+            uint8_t rs = (opcode >> 8) & 15;
+            shift = cpu->r[rs];
+
+            gba_cpu_idle_cycle(cpu);
+
+            if(rn == 15){
+                op1 += 4;
+            }
+            if(rm == 15){
+                op2 += 4;
+            }
+        }
+        else{
+            shift = (opcode >> 7) & 31;
+        }
+        
+        switch(st){
+            case gba_cpu_logical_shift_left:
+                op2 = gba_cpu_lsl(op2,shift,carry);
+                break;
+            case gba_cpu_logical_shift_right:
+                op2 = gba_cpu_lsr(op2,(!sr && !shift) ? 32 : shift,carry);
+                break;
+            case gba_cpu_arithmetic_shift_right:
+                op2 = gba_cpu_asr(op2,(!sr && !shift) ? 32 : shift,carry);
+                break;
+            case gba_cpu_rotate_shift_right:
+                op2 = (!sr && !shift) ? gba_cpu_rrx(op2,carry) : gba_cpu_ror(op2,shift,carry);
+                break;
+        }
+    }
+
+    switch(op){
+        case gba_cpu_and_operation:{
+            uint32_t result = op1 & op2;
+            if(sf){
+                gba_cpu_set_logical_flag(result,carry);
+            }
+            cpu->r[rd] = result;
+            break;
+        }
+        case gba_cpu_eor_operation:{
+            uint32_t result = op1 ^ op2;
+            if(sf){
+                gba_cpu_set_logical_flag(result,carry);
+            }
+            cpu->r[rd] = result;
+            break;
+        }
+        case gba_cpu_sub_operation:{
+            cpu->r[rd] = gba_cpu_alu_arithmetic(op1,~op2,1,sf);
+            break;
+        }
+        case gba_cpu_rsb_operation:{
+            cpu->r[rd] = gba_cpu_alu_arithmetic(op2,~op1,1,sf);
+            break;
+        }
+        case gba_cpu_add_operation:{
+            cpu->r[rd] = gba_cpu_alu_arithmetic(op1,op2,0,sf);
+            break;
+        }
+        case gba_cpu_adc_operation:{
+            cpu->r[rd] = gba_cpu_alu_arithmetic(op1,op2,cpu->cpsr & gba_cpu_carry_flag,sf);
+            break;
+        }
+        case gba_cpu_sbc_operation:{
+            cpu->r[rd] = gba_cpu_alu_arithmetic(op1,~op2,cpu->cpsr & gba_cpu_carry_flag,sf);
+            break;
+        }
+        case gba_cpu_rsc_operation:{
+            cpu->r[rd] = gba_cpu_alu_arithmetic(op2,~op1,cpu->cpsr & gba_cpu_carry_flag,sf);
+            break;
+        }
+        case gba_cpu_tst_operation:{
+            uint32_t result = op1 & op2;
+            gba_cpu_set_logical_flag(result,carry);
+            break;
+        }
+        case gba_cpu_teq_operation:{
+            uint32_t result = op1 ^ op2;
+            gba_cpu_set_logical_flag(result,carry);
+            break;
+        }
+        case gba_cpu_cmp_operation:{
+            gba_cpu_alu_arithmetic(op1,~op2,1,true);
+            break;
+        }
+        case gba_cpu_cmn_operation:{
+            gba_cpu_alu_arithmetic(op1,op2,0,true);
+            break;
+        }
+        case gba_cpu_orr_operation:{
+            uint32_t result = op1 | op2;
+            if(sf){
+                gba_cpu_set_logical_flag(result,carry);
+            }
+            cpu->r[rd] = result;
+            break;
+        }
+        case gba_cpu_mov_operation:{
+            if(sf){
+                gba_cpu_set_logical_flag(op2,carry);
+            }
+            cpu->r[rd] = op2;
+            break;
+        }
+        case gba_cpu_bic_operation:{
+            uint32_t result = op1 & ~op2;
+            if(sf){
+                gba_cpu_set_logical_flag(result,carry);
+            }
+            cpu->r[rd] = result;
+            break;
+        }
+        case gba_cpu_mvn_operation:{
+            uint32_t result = ~op2;
+            if(sf){
+                gba_cpu_set_logical_flag(result,carry);
+            }
+            cpu->r[rd] = result;
+            break;
+        }
+    }
+
+    if(rd == 15){
+        uint8_t mode = cpu->cpsr & gba_cpu_mode_flag;
+        if(sf && mode != gba_cpu_user_mode && mode != gba_cpu_system_mode){
+            gba_cpu_set_cpsr(cpu,cpu->spsr[gba_cpu_mode_bank[mode]]);
+        }
+        if(op < gba_cpu_tst_operation || op > gba_cpu_cmn_operation){
+            cpu->pipeline.reload = true;
+        }
+    }
+}
+
+
+#define gba_cpu_arm_dp_define(op,sf,imm,sr,st)\
+    void gba_cpu_arm_dp_##op##_##sf##_##imm##_##sr##_##st(gba_cpu_t* cpu,uint32_t opcode){\
+        gba_cpu_arm_dp_core(cpu,opcode,op,sf,imm,sr,st);\
+    }
+
+#define gba_cpu_arm_dp_set(op,sf,imm,sr,st)\
+    gba_cpu_arm_dp_table[op][sf][imm][sr][st] = gba_cpu_arm_dp_##op##_##sf##_##imm##_##sr##_##st;
+
+
+#define gba_cpu_arm_dp_operation_op2_immediate(x,op,sf)\
+    x(op,sf,1,0,0)\
+
+#define gba_cpu_arm_dp_operation_op2_register(x,op,sf,sr)\
+    x(op,sf,0,sr,0)\
+    x(op,sf,0,sr,1)\
+    x(op,sf,0,sr,2)\
+    x(op,sf,0,sr,3)
+
+#define gba_cpu_arm_dp_operation(x,op)\
+    gba_cpu_arm_dp_operation_op2_immediate(x,op,0)\
+    gba_cpu_arm_dp_operation_op2_immediate(x,op,1)\
+    gba_cpu_arm_dp_operation_op2_register(x,op,0,0)\
+    gba_cpu_arm_dp_operation_op2_register(x,op,1,0)\
+    gba_cpu_arm_dp_operation_op2_register(x,op,0,1)\
+    gba_cpu_arm_dp_operation_op2_register(x,op,1,1)
+
+#define gba_cpu_arm_dp_operation_sf(x,op)\
+    gba_cpu_arm_dp_operation_op2_immediate(x,op,1)\
+    gba_cpu_arm_dp_operation_op2_register(x,op,1,0)\
+    gba_cpu_arm_dp_operation_op2_register(x,op,1,1)
+
+
+#define gba_cpu_arm_dp_all_operation(x)\
+    gba_cpu_arm_dp_operation(x,0)\
+    gba_cpu_arm_dp_operation(x,1)\
+    gba_cpu_arm_dp_operation(x,2)\
+    gba_cpu_arm_dp_operation(x,3)\
+    gba_cpu_arm_dp_operation(x,4)\
+    gba_cpu_arm_dp_operation(x,5)\
+    gba_cpu_arm_dp_operation(x,6)\
+    gba_cpu_arm_dp_operation(x,7)\
+    gba_cpu_arm_dp_operation_sf(x,8)\
+    gba_cpu_arm_dp_operation_sf(x,9)\
+    gba_cpu_arm_dp_operation_sf(x,10)\
+    gba_cpu_arm_dp_operation_sf(x,11)\
+    gba_cpu_arm_dp_operation(x,12)\
+    gba_cpu_arm_dp_operation(x,13)\
+    gba_cpu_arm_dp_operation(x,14)\
+    gba_cpu_arm_dp_operation(x,15)
+
+gba_cpu_arm_dp_all_operation(gba_cpu_arm_dp_define)
+
 
 void gba_init_arm_table(){
-
+    
     for(int i = 0; i < 4096; ++i){
         gba_cpu_arm_table[i] = gba_cpu_arm_undefined;
         gba_arm_category[i] = gba_arm_undefined;
@@ -16,25 +229,35 @@ void gba_init_arm_table(){
     
     // Data Processing
     // ----_00xx_xxxx_----_----_----_xxxx_----
-    for(int i = 0; i <= 0x3FF; ++i){
-        gba_cpu_arm_table[i] = gba_cpu_arm_data_processing;
-        gba_arm_category[i] = gba_arm_data_processing;
-    }
+    gba_cpu_arm_callback_t gba_cpu_arm_dp_table[16][2][2][2][4] = {NULL};
+    gba_cpu_arm_dp_all_operation(gba_cpu_arm_dp_set);
 
-    // Undefined
-    // ----_000x_xxxx_----_----_----_1xx1_----
-    for(int i = 0; i <= 0x7F; ++i){
-        int index = ((i & 0x7C) << 0x02) | 0x08 | ((i & 0x03) << 0x01) | 0x01;
-        gba_cpu_arm_table[index] = gba_cpu_arm_undefined;
-        gba_arm_category[index] = gba_arm_undefined;
-    }
+    for(uint8_t op = 0; op < 16; ++op){
+        for(uint8_t sf = 0; sf < 2; ++sf){
 
-    // Undefined (TST,TEQ,CMP,CMN !S)
-    // ----_00x1_0xx0_----_----_----_xxxx_----
-    for(int i = 0; i <= 0x7F; ++i){
-        int index = ((i & 0x40) << 0x03) | 0x100 | ((i & 0x30) << 0x01) | (i & 0x0F);
-        gba_cpu_arm_table[index] = gba_cpu_arm_undefined;
-        gba_arm_category[index] = gba_arm_undefined;
+            if(!sf && op >= 8 && op <= 11) continue;
+
+            for(uint8_t n = 0; n < 16; ++n){
+                int index = (1 << 9) | (op << 5) | (sf << 4) | n;
+
+                gba_cpu_arm_table[index] = gba_cpu_arm_dp_table[op][sf][1][0][0];
+                gba_arm_category[index] = gba_arm_data_processing;
+            }
+
+            for(uint8_t st = 0; st < 4; ++st){
+                int index = (op << 5) | (sf << 4) | (st << 1);
+
+                gba_cpu_arm_table[index | 0] = gba_cpu_arm_dp_table[op][sf][0][0][st];
+                gba_arm_category[index | 0] = gba_arm_data_processing;
+
+                gba_cpu_arm_table[index | 8] = gba_cpu_arm_dp_table[op][sf][0][0][st];
+                gba_arm_category[index | 8] = gba_arm_data_processing;
+
+                gba_cpu_arm_table[index | 1] = gba_cpu_arm_dp_table[op][sf][0][1][st];
+                gba_arm_category[index | 1] = gba_arm_data_processing;
+                
+            }
+        }
     }
 
     // MRS
@@ -145,10 +368,20 @@ void gba_init_arm_table(){
     // Branch and Branch Link
     // ----_101x_xxxx_----_----_----_xxxx_----
     for(int i = 0; i <= 0x1FF; ++i){
-        int index = 0xA00 | i;
-        gba_cpu_arm_table[index] = gba_cpu_arm_branch_and_branch_link;
-        gba_arm_category[index] = gba_arm_branch_and_branch_link;
+        gba_arm_category[0xA00 | i] = gba_arm_branch_and_branch_link;
     }
+    // Branch
+    // ----_1010_xxxx_----_----_----_xxxx_----
+    for(int i = 0; i <= 0xFF; ++i){
+        gba_cpu_arm_table[0xA00 | i] = gba_cpu_arm_branch;
+    }
+    // Branch Link
+    // ----_1011_xxxx_----_----_----_xxxx_----
+    for(int i = 0; i <= 0xFF; ++i){
+        gba_cpu_arm_table[0xB00 | i] = gba_cpu_arm_branch_link;
+    }
+
+
 
     // SWI
     // ----_1111_xxxx_----_----_----_xxxx_----
@@ -156,179 +389,6 @@ void gba_init_arm_table(){
         int index = 0xF00 | i;
         gba_cpu_arm_table[index] = gba_cpu_arm_swi;
         gba_arm_category[index] = gba_arm_swi;
-    }
-}
-
-
-void gba_cpu_arm_data_processing(gba_cpu_t* cpu,uint32_t opcode){
-    bool immediate = opcode & (1 << 25);
-    uint8_t operation = (opcode >> 21) & 15;
-    bool set_flags = opcode & (1 << 20);
-
-    uint8_t rn = (opcode >> 16) & 15;
-    uint8_t rd = (opcode >> 12) & 15;
-    
-    uint32_t op1 = cpu->r[rn];
-    uint32_t op2 = 0;
-
-    bool carry = cpu->cpsr & gba_cpu_carry_flag;
-
-    if(immediate){
-        uint32_t shift = (opcode >> 7) & 30;
-
-        op2 = opcode & 255;
-
-        if(shift){
-            op2 = (op2 >> shift) | (op2 << (32 - shift));
-            carry = op2 & (1 << 31);
-        }
-    }
-    else{
-        uint8_t rm = opcode & 15;
-
-        op2 = cpu->r[rm];
-
-        bool shift_register = opcode & 16;
-
-        uint8_t shift_type = (opcode >> 5) & 3;
-
-        uint8_t shift = 0x00;
-
-        if(shift_register){
-            uint8_t rs = (opcode >> 8) & 15;
-            shift = cpu->r[rs];
-
-            gba_cpu_idle_cycle(cpu);
-
-            if(rn == 15){
-                op1 += 4;
-            }
-            if(rm == 15){
-                op2 += 4;
-            }
-        }
-        else{
-            shift = (opcode >> 7) & 31;
-        }
-        
-        switch(shift_type){
-            case gba_cpu_logical_shift_left:
-                op2 = gba_cpu_lsl(op2,shift,&carry);
-                break;
-            case gba_cpu_logical_shift_right:
-                op2 = gba_cpu_lsr(op2,(!shift_register && !shift) ? 32 : shift,&carry);
-                break;
-            case gba_cpu_arithmetic_shift_right:
-                op2 = gba_cpu_asr(op2,(!shift_register && !shift) ? 32 : shift,&carry);
-                break;
-            case gba_cpu_rotate_shift_right:
-                op2 = (!shift_register && !shift) ? gba_cpu_rrx(op2,&carry) : gba_cpu_ror(op2,shift,&carry);
-                break;
-        }
-    }
-
-    switch(operation){
-        case gba_cpu_and_operation:{
-            uint32_t result = op1 & op2;
-            if(set_flags){
-                gba_cpu_set_logical_flag(result,carry);
-            }
-            cpu->r[rd] = result;
-            break;
-        }
-        case gba_cpu_eor_operation:{
-            uint32_t result = op1 ^ op2;
-            if(set_flags){
-                gba_cpu_set_logical_flag(result,carry);
-            }
-            cpu->r[rd] = result;
-            break;
-        }
-        case gba_cpu_sub_operation:{
-            cpu->r[rd] = gba_cpu_alu_arithmetic(cpu,op1,~op2,1,set_flags);
-            break;
-        }
-        case gba_cpu_rsb_operation:{
-            cpu->r[rd] = gba_cpu_alu_arithmetic(cpu,op2,~op1,1,set_flags);
-            break;
-        }
-        case gba_cpu_add_operation:{
-            cpu->r[rd] = gba_cpu_alu_arithmetic(cpu,op1,op2,0,set_flags);
-            break;
-        }
-        case gba_cpu_adc_operation:{
-            cpu->r[rd] = gba_cpu_alu_arithmetic(cpu,op1,op2,cpu->cpsr & gba_cpu_carry_flag,set_flags);
-            break;
-        }
-        case gba_cpu_sbc_operation:{
-            cpu->r[rd] = gba_cpu_alu_arithmetic(cpu,op1,~op2,cpu->cpsr & gba_cpu_carry_flag,set_flags);
-            break;
-        }
-        case gba_cpu_rsc_operation:{
-            cpu->r[rd] = gba_cpu_alu_arithmetic(cpu,op2,~op1,cpu->cpsr & gba_cpu_carry_flag,set_flags);
-            break;
-        }
-        case gba_cpu_tst_operation:{
-            uint32_t result = op1 & op2;
-            gba_cpu_set_logical_flag(result,carry);
-            break;
-        }
-        case gba_cpu_teq_operation:{
-            uint32_t result = op1 ^ op2;
-            gba_cpu_set_logical_flag(result,carry);
-            break;
-        }
-        case gba_cpu_cmp_operation:{
-            gba_cpu_alu_arithmetic(cpu,op1,~op2,1,true);
-            break;
-        }
-        case gba_cpu_cmn_operation:{
-            gba_cpu_alu_arithmetic(cpu,op1,op2,0,true);
-            break;
-        }
-        case gba_cpu_orr_operation:{
-            uint32_t result = op1 | op2;
-            if(set_flags){
-                gba_cpu_set_logical_flag(result,carry);
-            }
-            cpu->r[rd] = result;
-            break;
-        }
-        case gba_cpu_mov_operation:{
-            if(set_flags){
-                gba_cpu_set_logical_flag(op2,carry);
-            }
-            cpu->r[rd] = op2;
-            break;
-        }
-        case gba_cpu_bic_operation:{
-            uint32_t result = op1 & ~op2;
-            if(set_flags){
-                gba_cpu_set_logical_flag(result,carry);
-            }
-            cpu->r[rd] = result;
-            break;
-        }
-        case gba_cpu_mvn_operation:{
-            uint32_t result = ~op2;
-            if(set_flags){
-                gba_cpu_set_logical_flag(result,carry);
-            }
-            cpu->r[rd] = result;
-            break;
-        }
-    }
-
-    if(rd == 15){
-        uint8_t mode = cpu->cpsr & gba_cpu_mode_flag;
-
-        if(set_flags && mode != gba_cpu_user_mode && mode != gba_cpu_system_mode){
-            gba_cpu_set_cpsr(cpu,cpu->spsr[gba_cpu_mode_bank[mode]]);
-        }
-
-        if(operation < gba_cpu_tst_operation || operation > gba_cpu_cmn_operation){
-            cpu->pipeline.reload = true;
-        }
     }
 }
 
@@ -550,16 +610,16 @@ void gba_cpu_arm_single_data_transfer(gba_cpu_t* cpu,uint32_t opcode){
 
         switch(shift_type){
             case gba_cpu_logical_shift_left:
-                offset = gba_cpu_lsl(offset,shift,&carry);
+                offset = gba_cpu_lsl(offset,shift,carry);
                 break;
             case gba_cpu_logical_shift_right:
-                offset = gba_cpu_lsr(offset,!shift ? 32 : shift,&carry);
+                offset = gba_cpu_lsr(offset,!shift ? 32 : shift,carry);
                 break;
             case gba_cpu_arithmetic_shift_right:
-                offset = gba_cpu_asr(offset,!shift ? 32 : shift,&carry);
+                offset = gba_cpu_asr(offset,!shift ? 32 : shift,carry);
                 break;
             case gba_cpu_rotate_shift_right:
-                offset = !shift ? gba_cpu_rrx(offset,&carry) : gba_cpu_ror(offset,shift,&carry);
+                offset = !shift ? gba_cpu_rrx(offset,carry) : gba_cpu_ror(offset,shift,carry);
                 break;
         }
     }
@@ -662,47 +722,37 @@ void gba_cpu_arm_block_data_transfer(gba_cpu_t* cpu,uint32_t opcode){
         gba_cpu_set_mode(cpu,gba_cpu_user_mode);
     }
 
-    uint8_t access = gba_nonsequential_access;
-
     if(load){
         //A LDM will always overwrite the updated base if the base is in the list.
         if(write_back){
             cpu->r[rn] = write_back_address;
         }
 
-        for(int i = 0; i < 16; ++i){
-            
-            if(!(list & (1 << i))) continue;
+        int i = __builtin_ctz(list); list &= list - 1;
+        cpu->r[i] = gba_cpu_read_word(cpu,address,gba_nonsequential_access);
+        address += 4;
 
-            cpu->r[i] = gba_cpu_read_word(cpu,address,access);
-            
+        while(list){
+            i = __builtin_ctz(list); list &= list - 1;
+            cpu->r[i] = gba_cpu_read_word(cpu,address,gba_sequential_access);
             address += 4;
-
-            access = gba_sequential_access;
         }
 
         gba_cpu_idle_cycle(cpu);
     }
     else{
-        bool first = true;
+        int i = __builtin_ctz(list); list &= list - 1;
+        gba_cpu_write_word(cpu,cpu->r[i] + ((i == 15) ? 4 : 0),address,gba_nonsequential_access);
+        address += 4;
 
-        for(int i = 0; i < 16; ++i){
-            
-            if(!(list & (1 << i))) continue;
+        if(write_back){
+            cpu->r[rn] = write_back_address;
+        }
 
-            gba_cpu_write_word(cpu,cpu->r[i] + ((i == 15) ? 4 : 0),address,access);
-
+        while(list){
+            int i = __builtin_ctz(list); list &= list - 1;
+            gba_cpu_write_word(cpu,cpu->r[i] + ((i == 15) ? 4 : 0),address,gba_sequential_access);
             address += 4;
-
-            access = gba_sequential_access;
-
-            // When write-back is specified, the base is written back at the end
-            // of the second cycle of the instruction.
-            if(first && write_back){
-                cpu->r[rn] = write_back_address;
-            }
-
-            first = false;
         }
     }
 
@@ -845,20 +895,26 @@ void gba_cpu_arm_branch_exchange(gba_cpu_t* cpu,uint32_t opcode){
     }
 }
 
-void gba_cpu_arm_branch_and_branch_link(gba_cpu_t* cpu,uint32_t opcode){
-    bool link = opcode & (1 << 24);
-
+void gba_cpu_arm_branch(gba_cpu_t* cpu,uint32_t opcode){
     uint32_t offset = opcode & 0x00FFFFFF;
 
-    if(offset & 0x00800000){
-        offset |= 0xFF000000;
-    }
+    if(offset & 0x00800000) offset |= 0xFF000000;
 
     offset <<= 2;
 
-    if(link){
-        cpu->r[14] = cpu->r[15] - 4;
-    }
+    cpu->r[15] += offset;
+
+    cpu->pipeline.reload = true;
+}
+
+void gba_cpu_arm_branch_link(gba_cpu_t* cpu,uint32_t opcode){
+    uint32_t offset = opcode & 0x00FFFFFF;
+
+    if(offset & 0x00800000) offset |= 0xFF000000;
+
+    offset <<= 2;
+
+    cpu->r[14] = cpu->pipeline.decode.address;
 
     cpu->r[15] += offset;
 

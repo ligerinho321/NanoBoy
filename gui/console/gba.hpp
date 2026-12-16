@@ -18,7 +18,11 @@ private:
     gba_palette_viewer_t palette_viewer;
     gba_wave_form_t wave_form;
     
+    uint32_t rgba_lut[32768] = {0};
+
     static void keypad_callback(void* data,uint8_t* status);
+
+    void init_rgba_lut();
     
 public:
     gba_console_t(nanoboy_t* _nanoboy);

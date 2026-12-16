@@ -342,19 +342,40 @@ static void gba_ppu_render_bg_bitmap3(gba_ppu_t* ppu){
     
     uint8_t* fb = ppu->vram;
 
-    for(int x = 0; x < gba_screen_width; ++x, src_x += dx, src_y += dy){
+    if(!src_x && dx == 256 && !dy){
 
-        int32_t px = src_x >> 8;
         int32_t py = src_y >> 8;
 
-        if((uint32_t)px < 240 && (uint32_t)py < 160){
-            
-            uint32_t address = (py * 240 + px) << 0x01;
+        if((uint32_t )py < 160){
 
-            *dst++ = (fb[address | 0x01] << 0x08) | (fb[address | 0x00] << 0x00);
+            fb += (py * 240) << 1;
+
+            for(int x = 0; x < gba_screen_width; ++x){
+                *dst++ = (fb[0x01] << 0x08) | (fb[0x00] << 0x00);
+                fb += 2;
+            }
         }
         else{
-            *dst++ = 0x8000;
+            for(int x = 0; x < gba_screen_width; ++x){
+                *dst++ = 0x8000;
+            }
+        }
+    }
+    else{
+        for(int x = 0; x < gba_screen_width; ++x, src_x += dx, src_y += dy){
+
+            int32_t px = src_x >> 8;
+            int32_t py = src_y >> 8;
+
+            if((uint32_t)px < 240 && (uint32_t)py < 160){
+                
+                uint32_t address = (py * 240 + px) << 0x01;
+
+                *dst++ = (fb[address | 0x01] << 0x08) | (fb[address | 0x00] << 0x00);
+            }
+            else{
+                *dst++ = 0x8000;
+            }
         }
     }
 
@@ -374,26 +395,52 @@ static void gba_ppu_render_bg_bitmap4(gba_ppu_t* ppu){
 
     uint8_t* fb = ppu->vram + (ppu->lcd_control.frame_select ? 0xA000 : 0x0000);
 
-    for(int x = 0; x < gba_screen_width; ++x, src_x += dx, src_y += dy){
-
-        int32_t px = src_x >> 8;
+    if(!src_x && dx == 256 && !dy){
+        
         int32_t py = src_y >> 8;
 
-        uint32_t result = 0x8000;
-
-        if((uint32_t)px < 240 && (uint32_t)py < 160){
+        if((uint32_t)py < 160){
             
-            uint8_t color_index = fb[py * 240 + px];
+            fb += py * 240;
 
-            if(color_index > 0){
-                
-                uint32_t address = color_index << 0x01;
-
-                result = (ppu->cram[address | 0x01] << 0x08) | (ppu->cram[address | 0x00] << 0x00);
+            for(int x = 0; x < gba_screen_width; ++x){
+                uint32_t result = 0x8000;
+                if(*fb){
+                    uint32_t address = *fb << 0x01;
+                    result = (ppu->cram[address | 0x01] << 0x08) | (ppu->cram[address | 0x00] << 0x00);
+                }
+                ++fb;
+                *dst++ = result;
             }
         }
+        else{
+            for(int x = 0; x < gba_screen_width; ++x){
+                *dst++ = 0x8000;
+            }
+        }
+    }
+    else{
+        for(int x = 0; x < gba_screen_width; ++x, src_x += dx, src_y += dy){
 
-        *dst++ = result;
+            int32_t px = src_x >> 8;
+            int32_t py = src_y >> 8;
+
+            uint32_t result = 0x8000;
+
+            if((uint32_t)px < 240 && (uint32_t)py < 160){
+                
+                uint8_t color_index = fb[py * 240 + px];
+
+                if(color_index > 0){
+                    
+                    uint32_t address = color_index << 0x01;
+
+                    result = (ppu->cram[address | 0x01] << 0x08) | (ppu->cram[address | 0x00] << 0x00);
+                }
+            }
+
+            *dst++ = result;
+        }
     }
 
     gba_ppu_bg_apply_mosaic_h(ppu,gba_ppu_bg2_layer);
@@ -412,19 +459,40 @@ static void gba_ppu_render_bg_bitmap5(gba_ppu_t* ppu){
 
     uint8_t* fb = ppu->vram + (ppu->lcd_control.frame_select ? 0xA000 : 0x0000);
 
-    for(int x = 0; x < gba_screen_width; ++x, src_x += dx, src_y += dy){
+    if(!src_x && dx == 256 && !dy){
 
-        int32_t px = src_x >> 8;
         int32_t py = src_y >> 8;
 
-        if((uint32_t)px < 160 && (uint32_t)py < 128){
+        if((uint32_t)py < 128){
             
-            uint32_t address = (py * 160 + px) << 0x01;
+            fb += (py * 160) << 1;
 
-            *dst++ = (fb[address | 0x01] << 0x08) | (fb[address | 0x00] << 0x00);
+            for(int x = 0; x < gba_screen_width; ++x){
+                *dst++ = (fb[0x01] << 0x08) | (fb[0x00] << 0x00);
+                fb += 2;
+            }
         }
         else{
-            *dst++ = 0x8000;
+            for(int x = 0; x < gba_screen_width; ++x){
+                *dst++ = 0x8000;
+            }
+        }
+    }
+    else{
+        for(int x = 0; x < gba_screen_width; ++x, src_x += dx, src_y += dy){
+
+            int32_t px = src_x >> 8;
+            int32_t py = src_y >> 8;
+
+            if((uint32_t)px < 160 && (uint32_t)py < 128){
+                
+                uint32_t address = (py * 160 + px) << 0x01;
+
+                *dst++ = (fb[address | 0x01] << 0x08) | (fb[address | 0x00] << 0x00);
+            }
+            else{
+                *dst++ = 0x8000;
+            }
         }
     }
 
@@ -861,7 +929,7 @@ static void gba_ppu_merge_scanline(gba_ppu_t* ppu){
             }
         }
 
-        *pixel++ = first_color;
+        *pixel++ = first_color & 0x7FFF;
         ++mask;
     }
 }
@@ -869,9 +937,9 @@ static void gba_ppu_merge_scanline(gba_ppu_t* ppu){
 
 static void gba_ppu_render_scanline(gba_ppu_t* ppu){
 
-    if(ppu->forced_blank_cycles > 0){
-        
-        --ppu->forced_blank_cycles;
+    if(ppu->lcd_control.forced_blank || ppu->forced_blank_cycles){
+
+        if(ppu->forced_blank_cycles) --ppu->forced_blank_cycles;
         
         uint16_t* pixel = ppu->screen + ppu->scanline * gba_screen_width;
 
@@ -972,33 +1040,36 @@ static inline void gba_ppu_reload_affine(gba_ppu_t* ppu){
 }
 
 
-void gba_ppu_hblank(gba_ppu_t* ppu){
+void gba_ppu_hblank(gba_t* gba){
+    gba_ppu_t* ppu = &gba->ppu;
+
     ppu->lcd_status.hblank_flag = true;
 
     if(ppu->lcd_status.hblank_irq_enabled){
-        gba_interrupt_request(ppu->gba,gba_interrupt_lcd_hblank_flag,1);
+        gba_interrupt_request(gba,gba_interrupt_lcd_hblank_flag,1);
     }
 
     if(ppu->scanline < gba_vblank_start_scanline){
         
         gba_ppu_render_scanline(ppu);
 
-        gba_dma_trigger(&ppu->gba->dma,gba_dma_hblank_trigger);
+        gba_dma_trigger(&gba->dma,gba_dma_hblank_trigger);
     }
 
-    gba_schedule_remove(ppu->gba,gba_event_ppu_hblank);
+    gba_schedule_remove(gba,gba_event_ppu_hblank);
 
-    gba_schedule_add(ppu->gba,gba_event_ppu_end_scanline,ppu->gba->cycle + 225);
+    gba_schedule_add(gba,gba_event_ppu_end_scanline,gba->cycle + 225);
 }
 
-void gba_ppu_end_scanline(gba_ppu_t* ppu){
+void gba_ppu_end_scanline(gba_t* gba){
+    gba_ppu_t* ppu = &gba->ppu;
 
     ++ppu->scanline;
 
     ppu->lcd_status.hblank_flag = false;
 
     if(ppu->dma_capture_latch && ppu->scanline >= 2 && ppu->scanline < gba_vblank_start_scanline + 2){
-        gba_dma_trigger_channel(&ppu->gba->dma,3,gba_dma_video_capture_trigger);
+        gba_dma_trigger_channel(&gba->dma,3,gba_dma_video_capture_trigger);
     }
 
     if(ppu->scanline < gba_vblank_start_scanline){
@@ -1011,16 +1082,16 @@ void gba_ppu_end_scanline(gba_ppu_t* ppu){
         gba_ppu_reload_affine(ppu);
 
         if(ppu->lcd_status.vblank_irq_enabled){
-            gba_interrupt_request(ppu->gba,gba_interrupt_lcd_vblank_flag,1);
+            gba_interrupt_request(gba,gba_interrupt_lcd_vblank_flag,1);
         }
 
         ++ppu->frame_count;
         
-        gba_keypad_update_status(&ppu->gba->keypad);
+        gba_keypad_update_status(&gba->keypad);
 
-        gba_dma_trigger(&ppu->gba->dma,gba_dma_vblank_trigger);
+        gba_dma_trigger(&gba->dma,gba_dma_vblank_trigger);
         
-        frame_timer_clock(&ppu->gba->frame_timer);
+        frame_timer_clock(&gba->frame_timer);
 
         if(ppu->handlers != NULL){
             gba_ppu_handler_t* handler = ppu->handlers;
@@ -1031,7 +1102,7 @@ void gba_ppu_end_scanline(gba_ppu_t* ppu){
         }
     }
     else if(ppu->scanline == gba_vblank_start_scanline + 2){
-        gba_dma_channel_t* channel = ppu->gba->dma.channel + 3;
+        gba_dma_channel_t* channel = gba->dma.channel + 3;
         ppu->dma_capture_latch = channel->control.enabled && channel->control.trigger == gba_dma_video_capture_trigger;
     }
     else if(ppu->scanline == gba_scanlines - 1){
@@ -1041,28 +1112,29 @@ void gba_ppu_end_scanline(gba_ppu_t* ppu){
         ppu->scanline = 0;
     }
 
-    gba_schedule_remove(ppu->gba,gba_event_ppu_end_scanline);
+    gba_schedule_remove(gba,gba_event_ppu_end_scanline);
 
-    gba_schedule_add(ppu->gba,gba_event_ppu_scanline_match,ppu->gba->cycle + 1);
+    gba_schedule_add(gba,gba_event_ppu_scanline_match,gba->cycle + 1);
 }
 
-void gba_ppu_scanline_match(gba_ppu_t* ppu){
-
+void gba_ppu_scanline_match(gba_t* gba){
+    gba_ppu_t* ppu = &gba->ppu;
+    
     if(ppu->scanline == ppu->lcd_status.lyc){
 
         ppu->lcd_status.lyc_flag = true;
 
         if(ppu->lcd_status.lyc_irq_enabled){
-            gba_interrupt_request(ppu->gba,gba_interrupt_lcd_lyc_flag,1);
+            gba_interrupt_request(gba,gba_interrupt_lcd_lyc_flag,1);
         }
     }
     else{
         ppu->lcd_status.lyc_flag = false;
     }
 
-    gba_schedule_remove(ppu->gba,gba_event_ppu_scanline_match);
+    gba_schedule_remove(gba,gba_event_ppu_scanline_match);
 
-    gba_schedule_add(ppu->gba,gba_event_ppu_hblank,ppu->gba->cycle + 1006);
+    gba_schedule_add(gba,gba_event_ppu_hblank,gba->cycle + 1006);
 }
 
 
@@ -1074,8 +1146,8 @@ static inline void gba_ppu_write_lcd_control_lsb(gba_ppu_t* ppu,uint8_t value){
 
     control->b[0] = value & 0xF7;
 
-    if(!old_forced_blank && control->forced_blank && ppu->scanline < gba_vblank_start_scanline){
-        ppu->forced_blank_cycles = 2;
+    if(!old_forced_blank && control->forced_blank){
+        ppu->forced_blank_cycles = ppu->scanline >= gba_vblank_start_scanline ? 0 : 2;
     }
 }
 
@@ -1169,7 +1241,7 @@ static inline void gba_ppu_write_affine_x_halfword(gba_ppu_affine_t* affine,uint
         affine->x = ((affine->x & 0xFFFF0000) | value) & 0x0FFFFFFF;
     }
 
-    affine->latch_x = (int32_t)(affine->x << 0x03) >> 0x04;
+    affine->latch_x = (int32_t)(affine->x << 0x04) >> 0x04;
 }
 
 static inline void gba_ppu_write_affine_x_word(gba_ppu_affine_t* affine,uint32_t value){
@@ -1191,7 +1263,7 @@ static inline void gba_ppu_write_affine_y_halfword(gba_ppu_affine_t* affine,uint
     else{
         affine->y = ((affine->y & 0xFFFF0000) | value) & 0x0FFFFFFF;
     }
-    affine->latch_y = (int32_t)(affine->y << 0x03) >> 0x04;
+    affine->latch_y = (int32_t)(affine->y << 0x04) >> 0x04;
 }
 
 static inline void gba_ppu_write_affine_y_word(gba_ppu_affine_t* affine,uint32_t value){
@@ -1368,7 +1440,7 @@ void gba_ppu_write_register_byte(void* data,uint8_t value,uint16_t address){
 uint8_t gba_ppu_read_register_byte(void* data,uint16_t address){
     gba_ppu_t* ppu = (gba_ppu_t*)data;
 
-    uint8_t value = ppu->gba->memory.bus.b[address & 0x03];
+    uint8_t value = gba_memory_bus_byte(&ppu->gba->memory,address);
 
     switch(address){
         // LCD Control
@@ -1580,7 +1652,7 @@ void gba_ppu_write_register_halfword(void* data,uint16_t value,uint16_t address)
 uint16_t gba_ppu_read_register_halfword(void* data,uint16_t address){
     gba_ppu_t* ppu = (gba_ppu_t*)data;
 
-    uint16_t value = (ppu->gba->memory.bus.v >> ((address & 0x02) << 0x03)) & 0xFFFF;
+    uint16_t value = gba_memory_bus_halfword(&ppu->gba->memory,address);
 
     switch(address){
         // LCD Control
@@ -1796,7 +1868,7 @@ void gba_ppu_write_register_word(void* data,uint32_t value,uint16_t address){
 uint32_t gba_ppu_read_register_word(void* data,uint16_t address){
     gba_ppu_t* ppu = (gba_ppu_t*)data;
 
-    uint32_t value = ppu->gba->memory.bus.v;
+    uint32_t value = gba_memory_bus_word(&ppu->gba->memory);
 
     switch(address){
         // LCD Control / Green Swap

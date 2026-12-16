@@ -58,10 +58,10 @@ void gba_interrupt_init(gba_interrupt_t* interrupt,gba_t* gba);
 
 void gba_interrupt_request(gba_t* gba,uint16_t flag,uint8_t delay);
 
-void gba_interrupt_update_flag(gba_interrupt_t* interrupt);
-void gba_interrupt_update_register(gba_interrupt_t* interrupt);
-void gba_interrupt_update_pending_irq(gba_interrupt_t* interrupt);
-void gba_interrupt_update_irq_line(gba_interrupt_t* interrupt);
+void gba_interrupt_update_flag(gba_t* gba);
+void gba_interrupt_update_register(gba_t* gba);
+void gba_interrupt_update_pending_irq(gba_t* gba);
+void gba_interrupt_update_irq_line(gba_t* gba);
 
 void gba_interrupt_reset(gba_interrupt_t* interrupt);
 

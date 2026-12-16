@@ -61,6 +61,11 @@ extern "C" {
 
 void gba_dma_init(gba_dma_t* dma,gba_t* gba);
 
+void gba_dma_ch0_pending(gba_t* gba);
+void gba_dma_ch1_pending(gba_t* gba);
+void gba_dma_ch2_pending(gba_t* gba);
+void gba_dma_ch3_pending(gba_t* gba);
+
 void gba_dma_trigger_channel(gba_dma_t* dma,uint8_t index,uint8_t trigger);
 void gba_dma_trigger(gba_dma_t* dma,uint8_t trigger);
 

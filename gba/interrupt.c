@@ -37,9 +37,11 @@ void gba_interrupt_request(gba_t* gba,uint16_t flag,uint8_t delay){
 }
 
 
-void gba_interrupt_update_flag(gba_interrupt_t* interrupt){
+void gba_interrupt_update_flag(gba_t* gba){
 
-    gba_schedule_remove(interrupt->gba,gba_event_interrupt_update_flag);
+    gba_interrupt_t* interrupt = &gba->interrupt;
+
+    gba_schedule_remove(gba,gba_event_interrupt_update_flag);
 
     gba_irq_fifo_t* fifo = &interrupt->fifo;
 
@@ -48,48 +50,53 @@ void gba_interrupt_update_flag(gba_interrupt_t* interrupt){
     while(fifo->count > 0){
         gba_irq_fifo_entry_t* entry = fifo->data + fifo->front;
 
-        if(interrupt->gba->cycle >= entry->cycle){
+        if(gba->cycle >= entry->cycle){
             interrupt->pending_flag |= entry->flag;
             fifo->front = (fifo->front + 1) & 15;
             --fifo->count;
             update = true;
         }
         else{
-            gba_schedule_add(interrupt->gba,gba_event_interrupt_update_flag,entry->cycle);
+            gba_schedule_add(gba,gba_event_interrupt_update_flag,entry->cycle);
             break;
         }
     }
 
     if(update){
-        gba_schedule_add(interrupt->gba,gba_event_interrupt_update_register,interrupt->gba->cycle + 1);
+        gba_schedule_add(gba,gba_event_interrupt_update_register,gba->cycle + 1);
     }
 }
 
-void gba_interrupt_update_register(gba_interrupt_t* interrupt){
-    
-    gba_schedule_remove(interrupt->gba,gba_event_interrupt_update_register);
+void gba_interrupt_update_register(gba_t* gba){
+    gba_interrupt_t* interrupt = &gba->interrupt;
+
+    gba_schedule_remove(gba,gba_event_interrupt_update_register);
 
     interrupt->enable = interrupt->pending_enable;
     interrupt->flag = interrupt->pending_flag;
     interrupt->master_enabled = interrupt->pending_master_enabled;
 
-    gba_schedule_add(interrupt->gba,gba_event_interrupt_update_pending_irq,interrupt->gba->cycle + 1);
+    gba_schedule_add(gba,gba_event_interrupt_update_pending_irq,gba->cycle + 1);
 }
 
-void gba_interrupt_update_pending_irq(gba_interrupt_t* interrupt){
-    
-    gba_schedule_remove(interrupt->gba,gba_event_interrupt_update_pending_irq);
+void gba_interrupt_update_pending_irq(gba_t* gba){
+
+    gba_interrupt_t* interrupt = &gba->interrupt;
+
+    gba_schedule_remove(gba,gba_event_interrupt_update_pending_irq);
 
     interrupt->pending_irq = (interrupt->enable & interrupt->flag) != 0;
 
     interrupt->new_irq_line = interrupt->pending_irq && interrupt->master_enabled;
 
-    gba_schedule_add(interrupt->gba,gba_event_interrupt_update_irq_line,interrupt->gba->cycle + 1);
+    gba_schedule_add(gba,gba_event_interrupt_update_irq_line,gba->cycle + 1);
 }
 
-void gba_interrupt_update_irq_line(gba_interrupt_t* interrupt){
+void gba_interrupt_update_irq_line(gba_t* gba){
 
-    gba_schedule_remove(interrupt->gba,gba_event_interrupt_update_irq_line);
+    gba_interrupt_t* interrupt = &gba->interrupt;
+
+    gba_schedule_remove(gba,gba_event_interrupt_update_irq_line);
 
     interrupt->irq_line = interrupt->new_irq_line;
 }

@@ -185,7 +185,7 @@ uint8_t gba_keypad_read_register_byte(void* data,uint16_t address){
 
     gba_keypad_t* keypad = (gba_keypad_t*)data;
 
-    uint8_t value = keypad->gba->memory.bus.b[address & 0x03];
+    uint8_t value = gba_memory_bus_byte(&keypad->gba->memory,address);
 
     switch(address){
         // Keypad Status
@@ -227,7 +227,7 @@ void gba_keypad_write_register_halfword(void* data,uint16_t value,uint16_t addre
 uint16_t gba_keypad_read_register_halfword(void* data,uint16_t address){
     gba_keypad_t* keypad = (gba_keypad_t*)data;
 
-    uint16_t value = keypad->gba->memory.bus.v >> ((address & 0x02) << 0x03);
+    uint16_t value = gba_memory_bus_halfword(&keypad->gba->memory,address);
 
     switch(address){
         // Keypad Status
@@ -264,7 +264,7 @@ void gba_keypad_write_register_word(void* data,uint32_t value,uint16_t address){
 uint32_t gba_keypad_read_register_word(void* data,uint16_t address){
     gba_keypad_t* keypad = (gba_keypad_t*)data;
 
-    uint32_t value = keypad->gba->memory.bus.v;
+    uint32_t value = gba_memory_bus_word(&keypad->gba->memory);
 
     if(address == 0x0130){
         value = (

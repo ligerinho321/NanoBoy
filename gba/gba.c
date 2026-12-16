@@ -139,12 +139,26 @@ void gba_execute_frame(gba_t* gba){
     }
 }
 
+
 void gba_execute_step(gba_t* gba){
     if(!gba->cartridge_inserted) return;
 
     gba_pause(gba,true);
 
     gba_cpu_execute(&gba->cpu);
+}
+
+void gba_execute_step_scanline(gba_t* gba){
+    if(!gba->cartridge_inserted) return;
+
+    gba_pause(gba,true);
+
+    uint8_t scanline = gba->ppu.scanline;
+    gba_cpu_t* cpu = &gba->cpu;
+
+    while(scanline == gba->ppu.scanline){
+        gba_cpu_execute(cpu);
+    }
 }
 
 void gba_execute_step_frame(gba_t* gba){
@@ -229,7 +243,7 @@ void gba_write_register_byte(void* data,uint8_t value,uint16_t address){
 uint8_t gba_read_register_byte(void* data,uint16_t address){
     gba_t* gba = (gba_t*)data;
 
-    uint8_t value = gba->memory.bus.b[address & 0x03];
+    uint8_t value = gba_memory_bus_byte(&gba->memory,address);
 
     switch(address){
         // Interrupt Enable
@@ -316,7 +330,7 @@ void gba_write_register_halfword(void* data,uint16_t value,uint16_t address){
 uint16_t gba_read_register_halfword(void* data,uint16_t address){
     gba_t* gba = (gba_t*)data;
 
-    uint16_t value = gba->memory.bus.v >> ((address & 0x02) << 0x03);
+    uint16_t value = gba_memory_bus_halfword(&gba->memory,address);
 
     switch(address){
         // Interrupt Enable
@@ -389,7 +403,7 @@ void gba_write_register_word(void* data,uint32_t value,uint16_t address){
 uint32_t gba_read_register_word(void* data,uint16_t address){
     gba_t* gba = (gba_t*)data;
 
-    uint32_t value = gba->memory.bus.v;
+    uint32_t value = gba_memory_bus_word(&gba->memory);
 
     switch(address){
         // Interrupt Enable / Interrupt Flag
@@ -427,10 +441,8 @@ void gba_reset(gba_t* gba){
 
     gba_schedule_reset(&gba->schedule);
 
-    gba_cpu_reset(&gba->cpu);
     gba_ppu_reset(&gba->ppu);
     gba_apu_reset(&gba->apu,true);
-
     gba_interrupt_reset(&gba->interrupt);
     gba_timer_reset(&gba->timer);
     gba_memory_reset(&gba->memory);
@@ -440,10 +452,9 @@ void gba_reset(gba_t* gba){
     gba_serial_reset(&gba->serial);
     gba_cartridge_reset(&gba->cartridge);
     gba_boot_reset(&gba->boot);
-
-    gba_breakpoint_manager_reset(&gba->breakpoint_manager);
+    gba_cpu_reset(&gba->cpu);
     
-    gba_cpu_reload_pipeline(&gba->cpu);
+    gba_breakpoint_manager_reset(&gba->breakpoint_manager);
 }
 
 

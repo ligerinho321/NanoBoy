@@ -49,7 +49,7 @@ void gba_disassembler_disassemble(gba_disassembler_t* ctx){
             );
         }
 
-        uint32_t i = (opcode & 0x0000FF80) >> 7;
+        uint32_t i = (opcode & 0x0000FFC0) >> 6;
 
         switch(gba_thumb_category[i]){
             case gba_thumb_move_shifted_register:
@@ -484,16 +484,16 @@ void gba_disassembler_arm_single_data_transfer(gba_disassembler_t* ctx,uint32_t 
 
             switch(shift_type){
                 case gba_cpu_logical_shift_left:
-                    offset = gba_cpu_lsl(offset,shift,&carry);
+                    offset = gba_cpu_lsl(offset,shift,carry);
                     break;
                 case gba_cpu_logical_shift_right:
-                    offset = gba_cpu_lsr(offset,!shift ? 32 : shift,&carry);
+                    offset = gba_cpu_lsr(offset,!shift ? 32 : shift,carry);
                     break;
                 case gba_cpu_arithmetic_shift_right:
-                    offset = gba_cpu_asr(offset,!shift ? 32 : shift,&carry);
+                    offset = gba_cpu_asr(offset,!shift ? 32 : shift,carry);
                     break;
                 case gba_cpu_rotate_shift_right:
-                    offset = !shift ? gba_cpu_rrx(offset,&carry) : gba_cpu_ror(offset,shift,&carry);
+                    offset = !shift ? gba_cpu_rrx(offset,carry) : gba_cpu_ror(offset,shift,carry);
                     break;
             }
 

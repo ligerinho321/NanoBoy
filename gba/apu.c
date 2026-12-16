@@ -163,8 +163,9 @@ void gba_apu_frame_end(gba_apu_t* apu){
 }
 
 
-void gba_apu_sample(gba_apu_t* apu){
-
+void gba_apu_sample(gba_t* gba){
+    gba_apu_t* apu = &gba->apu;
+    
     gba_apu_update(apu);
 
     apu->frame_time += apu->sample_period;
@@ -234,11 +235,11 @@ void gba_apu_sample(gba_apu_t* apu){
         gba_channel_frame_add_delta(&apu->pcm2_frame,apu->frame_time,pcm2_output);
     }
 
-    gba_schedule_add(apu->gba,gba_event_apu_sample,apu->gba->cycle + apu->sample_period);
+    gba_schedule_add(gba,gba_event_apu_sample,gba->cycle + apu->sample_period);
 }
 
-
-void gba_apu_frame_sequencer_clock(gba_apu_t* apu){
+void gba_apu_frame_sequencer(gba_t* gba){
+    gba_apu_t* apu = &gba->apu;
 
     if(apu->enabled){
         gba_apu_update(apu);
@@ -268,7 +269,7 @@ void gba_apu_frame_sequencer_clock(gba_apu_t* apu){
         apu->frame_sequencer = (apu->frame_sequencer + 1) & 7;
     }
 
-    gba_schedule_add(apu->gba,gba_event_apu_frame_sequencer,apu->gba->cycle + gba_apu_frame_sequencer_period);
+    gba_schedule_add(gba,gba_event_apu_frame_sequencer,gba->cycle + gba_apu_frame_sequencer_period);
 }
 
 
@@ -310,7 +311,7 @@ void gba_sweep_clock(gba_square_t* square){
 
     if(sweep->shift > 0x00){
         sweep->shadow_frequency = new_frequency;
-        square->frequency.v = new_frequency;
+        square->frequency = new_frequency;
 
         new_frequency = gba_sweep_get_new_frequency(sweep);
 
@@ -580,7 +581,7 @@ uint8_t gba_apu_read_register_byte(void* data,uint16_t address){
 
     gba_apu_update(apu);
 
-    uint8_t value = apu->gba->memory.bus.b[address & 0x03];
+    uint8_t value = gba_memory_bus_byte(&apu->gba->memory,address);
 
     switch(address){
         // NR10
@@ -818,7 +819,7 @@ uint16_t gba_apu_read_register_halfword(void* data,uint16_t address){
 
     gba_apu_update(apu);
 
-    uint16_t value = apu->gba->memory.bus.v >> ((address & 0x02) << 0x03);
+    uint16_t value = gba_memory_bus_halfword(&apu->gba->memory,address);
 
     switch(address){
         // NR10
@@ -1021,7 +1022,7 @@ uint32_t gba_apu_read_register_word(void* data,uint16_t address){
 
     gba_apu_update(apu);
 
-    uint32_t value = apu->gba->memory.bus.v;
+    uint32_t value = gba_memory_bus_word(&apu->gba->memory);
 
     switch(address){
         // NR10 / NR11 / NR12
@@ -1132,7 +1133,7 @@ void gba_square_clock(gba_square_t* square,uint32_t cycles){
 
     if(square->timer > 0x00) return;
 
-    square->timer = (0x800 - square->frequency.v) << 0x04;
+    square->timer = (0x800 - square->frequency) << 0x04;
 
     square->duty_pos = (square->duty_pos + 0x01) & 0x07;
 
@@ -1193,16 +1194,16 @@ uint8_t gba_square_read_register2(gba_square_t* square){
 
 
 void gba_square_write_register3(gba_square_t* square,uint8_t value){
-    square->frequency.b[0] = value;
+    square->frequency = (square->frequency & 0x700) | value;
 }
 
 
 void gba_square_write_register4(gba_square_t* square,uint8_t value){
-    square->frequency.b[1] = value & 0x07;
+    square->frequency = ((value & 0x07) << 0x08) | (square->frequency & 0xFF);
 
     if(value & 0x80){
 
-        square->timer = (0x800 - square->frequency.v) << 0x04;
+        square->timer = (0x800 - square->frequency) << 0x04;
 
         square->enabled = square->envelope.initial_volume || square->envelope.add_mode;
 
@@ -1217,7 +1218,7 @@ void gba_square_write_register4(gba_square_t* square,uint8_t value){
         if(square->has_sweep){
 
             square->sweep.enabled = square->sweep.period || square->sweep.shift;
-            square->sweep.shadow_frequency = square->frequency.v;
+            square->sweep.shadow_frequency = square->frequency;
             square->sweep.timer = square->sweep.period ? square->sweep.period : 0x08;
             square->sweep.calc_negate = false;
 
@@ -1275,8 +1276,8 @@ void gba_square_reset(gba_square_t* square){
     square->new_duty = 0x00;
     square->duty = 0x00;
     square->duty_pos = 0x00;
-    square->frequency.v = 0x00;
-    square->timer = (0x800 - square->frequency.v) << 0x04;
+    square->frequency = 0x00;
+    square->timer = (0x800 - square->frequency) << 0x04;
 
     square->output = 0x00;
 }
@@ -1288,7 +1289,7 @@ void gba_wave_clock(gba_wave_t* wave,uint32_t cycles){
 
     if(wave->timer > 0x00) return;
 
-    wave->timer = (0x800 - wave->frequency.v) << 0x03;
+    wave->timer = (0x800 - wave->frequency) << 0x03;
 
     uint8_t* ptr = wave->ram;
 
@@ -1352,17 +1353,17 @@ uint8_t gba_wave_read_register2(gba_wave_t* wave){
 
 
 void gba_wave_write_register3(gba_wave_t* wave,uint8_t value){
-    wave->frequency.b[0] = value;
+    wave->frequency = (wave->frequency & 0x700) | value;
 }
 
 
 void gba_wave_write_register4(gba_wave_t* wave,uint8_t value){
-    wave->frequency.b[1] = value & 0x07;
+    wave->frequency = ((value & 0x07) << 0x08) | (wave->frequency & 0xFF);
 
     if(value & 0x80){
         wave->enabled = wave->dac_enabled;
 
-        wave->timer = (0x800 - wave->frequency.v) << 0x03;
+        wave->timer = (0x800 - wave->frequency) << 0x03;
 
         if(wave->length_counter.counter == 0x00){
             wave->length_counter.counter = 0x100;
@@ -1448,8 +1449,8 @@ void gba_wave_reset(gba_wave_t* wave,bool hardware){
     wave->volume_code = 0x00;
     wave->force_volume = false;
 
-    wave->frequency.v = 0x00;
-    wave->timer = (0x800 - wave->frequency.v) << 0x03;
+    wave->frequency = 0x00;
+    wave->timer = (0x800 - wave->frequency) << 0x03;
 
     if(hardware){
         memset(&wave->ram,0x00,sizeof(wave->ram));

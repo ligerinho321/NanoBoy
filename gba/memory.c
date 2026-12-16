@@ -91,7 +91,7 @@ static inline uint32_t gba_memory_read_register_byte(gba_memory_t* memory,uint32
         value = descriptor->read_byte(descriptor->data,address);
     }
     else{
-        value = memory->bus.b[address & 0x03];
+        value = gba_memory_bus_byte(memory,address);
 
         switch(address & 0xFFFF){
             case 0x0800: value = gba_memory_read_control_lsb(&memory->control); break;
@@ -129,7 +129,7 @@ static inline uint32_t gba_memory_read_register_halfword(gba_memory_t* memory,ui
         value = descriptor->read_halfword(descriptor->data,address);
     }
     else{
-        value = (memory->bus.v >> ((address & 0x02) << 0x03)) & 0xFFFF;
+        value = gba_memory_bus_halfword(memory,address);
 
         switch(address & 0xFFFE){
             case 0x0800:
@@ -169,7 +169,7 @@ static inline uint32_t gba_memory_read_register_word(gba_memory_t* memory,uint32
         value = descriptor->read_word(descriptor->data,address);
     }
     else{
-        value = memory->bus.v;
+        value = gba_memory_bus_word(memory);
 
         if((address & 0xFFFC) == 0x0800){
             value = (
@@ -536,59 +536,117 @@ static inline uint32_t gba_memory_read_oam(gba_ppu_t* ppu,uint32_t address){
 
 
 
+static inline void gba_memory_begin_access(gba_t* gba){
+    gba->cpu.idle_parallel_cycles = 0;
+    if(__builtin_expect(gba->dma.pending && !gba->dma.running && !gba->memory.bus_locked,0)){
+        gba_dma_execute(&gba->dma);
+    }
+}
+
+void gba_memory_access(gba_t* gba,int cycles){
+
+    gba_memory_begin_access(gba);
+
+    gba_add_cycles(gba,cycles);
+
+    gba_prefetch_t* prefetch = &gba->prefetch;
+    
+    if(gba_prefetch_need_clock(prefetch)){
+        gba_prefetch_clock(prefetch,cycles);
+    }
+}
+
+void gba_memory_rom_access(gba_t* gba,uint32_t address,uint8_t access,bool word){
+
+    gba_memory_begin_access(gba);
+
+    if((access & gba_dma_access) || !(access & gba_code_access)){
+
+        if(!(address & 0x1FFFF)) access &= ~gba_sequential_access;
+
+        uint8_t cycles = 0;
+
+        if(gba->prefetch.head > 0){
+            cycles += gba_prefetch_reset(&gba->prefetch);
+        }
+
+        uint8_t page = (address >> 24) & 7;
+        
+        cycles += gba->memory.waitstate_table[page][access & gba_sequential_access];
+
+        if(word) cycles += gba->memory.waitstate_table[page][gba_sequential_access];
+        
+        gba_add_cycles(gba,cycles);
+    }
+    else{
+        gba_prefetch_access(&gba->prefetch,address,access,word);
+    }
+}
+
+void gba_memory_sram_access(gba_t* gba,uint32_t address,uint8_t access){
+
+    gba_memory_begin_access(gba);
+
+    uint8_t cycles = gba->memory.waitstate_table[(address >> 24) & 7][access & gba_sequential_access];
+
+    gba_add_cycles(gba,cycles);
+}
+
+
+
 void gba_memory_write_byte(gba_memory_t* memory,uint8_t value,uint32_t address,uint8_t access){
     switch(address >> 24){
         // EWRAM
         case 0x02:
-            gba_memory_access(memory,3);
+            gba_memory_access(memory->gba,3);
             gba_memory_write_ewram_byte(memory,value,address);
             break;
         // IWRAM
         case 0x03:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             gba_memory_write_iwram_byte(memory,value,address);
             break;
         // I/O
         case 0x04:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             gba_memory_write_register_byte(memory,value,address);
             break;
         // CRAM
         case 0x05:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             gba_memory_write_cram_byte(&memory->gba->ppu,value,address);
             break;
         // VRAM
         case 0x06:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             gba_memory_write_vram_byte(&memory->gba->ppu,value,address);
             break;
         // OAM
         case 0x07:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             // 8-bit writes to OAM are ignored
             break;
         // ROM 0
         case 0x08: case 0x09:
-            gba_memory_rom_access(memory,address,access,false);
+            gba_memory_rom_access(memory->gba,address,access,false);
             gba_cartridge_write_rom0_byte(&memory->gba->cartridge,value,address);
             break;
         // ROM 1
         case 0x0A: case 0x0B:
-            gba_memory_rom_access(memory,address,access,false);
+            gba_memory_rom_access(memory->gba,address,access,false);
             break;
         // ROM 2
         case 0x0C: case 0x0D:
-            gba_memory_rom_access(memory,address,access,false);
+            gba_memory_rom_access(memory->gba,address,access,false);
             gba_cartridge_write_rom2_byte(&memory->gba->cartridge,value,address);
             break;
         // SRAM
         case 0x0E: case 0x0F:
-            gba_memory_sram_access(memory,address,access);
+            gba_memory_sram_access(memory->gba,address,access);
             gba_cartridge_write_sram(&memory->gba->cartridge,value,address);
             break;
         default:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             break;
     }
 }
@@ -597,65 +655,65 @@ uint8_t gba_memory_read_byte(gba_memory_t* memory,uint32_t address,uint8_t acces
     switch(address >> 24){
         // BIOS
         case 0x00:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             if(memory->gba->boot.inserted && address < gba_boot_length){
-                memory->bus.v = gba_memory_read_boot_byte(&memory->gba->boot,address);
+                memory->bus = gba_memory_read_boot_byte(&memory->gba->boot,address);
             }
             break;
         // EWRAM
         case 0x02:
-            gba_memory_access(memory,3);
-            memory->bus.v = gba_memory_read_ewram_byte(memory,address);
+            gba_memory_access(memory->gba,3);
+            memory->bus = gba_memory_read_ewram_byte(memory,address);
             break;
         // IWRAM
         case 0x03:
-            gba_memory_access(memory,1);
-            memory->bus.v = gba_memory_read_iwram_byte(memory,address);
+            gba_memory_access(memory->gba,1);
+            memory->bus = gba_memory_read_iwram_byte(memory,address);
             break;
         // I/O
         case 0x04:
-            gba_memory_access(memory,1);
-            memory->bus.v = gba_memory_read_register_byte(memory,address);
+            gba_memory_access(memory->gba,1);
+            memory->bus = gba_memory_read_register_byte(memory,address);
             break;
         // CRAM
         case 0x05:
-            gba_memory_access(memory,1);
-            memory->bus.v = gba_memory_read_cram_byte(&memory->gba->ppu,address);
+            gba_memory_access(memory->gba,1);
+            memory->bus = gba_memory_read_cram_byte(&memory->gba->ppu,address);
             break;
         // VRAM
         case 0x06:
-            gba_memory_access(memory,1);
-            memory->bus.v = gba_memory_read_vram_byte(&memory->gba->ppu,address);
+            gba_memory_access(memory->gba,1);
+            memory->bus = gba_memory_read_vram_byte(&memory->gba->ppu,address);
             break;
         // OAM
         case 0x07:
-            gba_memory_access(memory,1);
-            memory->bus.v = gba_memory_read_oam(&memory->gba->ppu,address);
+            gba_memory_access(memory->gba,1);
+            memory->bus = gba_memory_read_oam(&memory->gba->ppu,address);
             break;
         // ROM
         case 0x08: case 0x09:
-            gba_memory_rom_access(memory,address,access,false);
-            memory->bus.v = gba_cartridge_read_rom0_byte(&memory->gba->cartridge,address);
+            gba_memory_rom_access(memory->gba,address,access,false);
+            memory->bus = gba_cartridge_read_rom0_byte(&memory->gba->cartridge,address);
             break;
         case 0x0A: case 0x0B:
-            gba_memory_rom_access(memory,address,access,false);
-            memory->bus.v = gba_cartridge_read_rom1_byte(&memory->gba->cartridge,address);
+            gba_memory_rom_access(memory->gba,address,access,false);
+            memory->bus = gba_cartridge_read_rom1_byte(&memory->gba->cartridge,address);
             break;
         case 0x0C: case 0x0D:
-            gba_memory_rom_access(memory,address,access,false);
-            memory->bus.v = gba_cartridge_read_rom2_byte(&memory->gba->cartridge,address);
+            gba_memory_rom_access(memory->gba,address,access,false);
+            memory->bus = gba_cartridge_read_rom2_byte(&memory->gba->cartridge,address);
             break;
         // SRAM
         case 0x0E: case 0x0F:
-            gba_memory_sram_access(memory,address,access);
-            memory->bus.v = gba_cartridge_read_sram(&memory->gba->cartridge,address);
+            gba_memory_sram_access(memory->gba,address,access);
+            memory->bus = gba_cartridge_read_sram(&memory->gba->cartridge,address);
             break;
         default:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             break;
     }
 
-    return memory->bus.b[address & 0x03];
+    return (memory->bus >> ((address & 0x03) << 0x03)) & 0xFF;
 }
 
 
@@ -663,55 +721,55 @@ void gba_memory_write_halfword(gba_memory_t* memory,uint16_t value,uint32_t addr
     switch(address >> 24){
         // EWRAM
         case 0x02:
-            gba_memory_access(memory,3);
+            gba_memory_access(memory->gba,3);
             gba_memory_write_ewram_halfword(memory,value,address);
             break;
         // IWRAM
         case 0x03:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             gba_memory_write_iwram_halfword(memory,value,address);
             break;
         // I/O
         case 0x04:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             gba_memory_write_register_halfword(memory,value,address);
             break;
         // CRAM
         case 0x05:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             gba_memory_write_cram_halfword(&memory->gba->ppu,value,address);
             break;
         // VRAM
         case 0x06:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             gba_memory_write_vram_halfword(&memory->gba->ppu,value,address);
             break;
         // OAM
         case 0x07:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             gba_memory_write_oam_halfword(&memory->gba->ppu,value,address);
             break;
         // ROM 0
         case 0x08: case 0x09:
-            gba_memory_rom_access(memory,address & ~0x01,access,false);
+            gba_memory_rom_access(memory->gba,address & ~0x01,access,false);
             gba_cartridge_write_rom0_halfword(&memory->gba->cartridge,value,address);
             break;
         // ROM 1
         case 0x0A: case 0x0B:
-            gba_memory_rom_access(memory,address & ~0x01,access,false);
+            gba_memory_rom_access(memory->gba,address & ~0x01,access,false);
             break;
         // ROM 2
         case 0x0C: case 0x0D:
-            gba_memory_rom_access(memory,address & ~0x01,access,false);
+            gba_memory_rom_access(memory->gba,address & ~0x01,access,false);
             gba_cartridge_write_rom2_halfword(&memory->gba->cartridge,value,address);
             break;
         // SRAM
         case 0x0E: case 0x0F:
-            gba_memory_sram_access(memory,address,access);
+            gba_memory_sram_access(memory->gba,address,access);
             gba_cartridge_write_sram(&memory->gba->cartridge,(value >> ((address & 0x01) << 0x03)) & 0xFF,address);
             break;
         default:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             break;
     }
 }
@@ -720,65 +778,65 @@ uint16_t gba_memory_read_halfword(gba_memory_t* memory,uint32_t address,uint8_t 
     switch(address >> 24){
         // BIOS
         case 0x00:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             if(memory->gba->boot.inserted && address < gba_boot_length){
-                memory->bus.v = gba_memory_read_boot_halfword(&memory->gba->boot,address);
+                memory->bus = gba_memory_read_boot_halfword(&memory->gba->boot,address);
             }
             break;
         // EWRAM
         case 0x02:
-            gba_memory_access(memory,3);
-            memory->bus.v = gba_memory_read_ewram_halfword(memory,address);
+            gba_memory_access(memory->gba,3);
+            memory->bus = gba_memory_read_ewram_halfword(memory,address);
             break;
         // IWRAM
         case 0x03:
-            gba_memory_access(memory,1);
-            memory->bus.v = gba_memory_read_iwram_halfword(memory,address);
+            gba_memory_access(memory->gba,1);
+            memory->bus = gba_memory_read_iwram_halfword(memory,address);
             break;
         // I/O
         case 0x04:
-            gba_memory_access(memory,1);
-            memory->bus.v = gba_memory_read_register_halfword(memory,address);
+            gba_memory_access(memory->gba,1);
+            memory->bus = gba_memory_read_register_halfword(memory,address);
             break;
         // CRAM
         case 0x05:
-            gba_memory_access(memory,1);
-            memory->bus.v = gba_memory_read_cram_halfword(&memory->gba->ppu,address);
+            gba_memory_access(memory->gba,1);
+            memory->bus = gba_memory_read_cram_halfword(&memory->gba->ppu,address);
             break;
         // VRAM
         case 0x06:
-            gba_memory_access(memory,1);
-            memory->bus.v = gba_memory_read_vram_halfword(&memory->gba->ppu,address);
+            gba_memory_access(memory->gba,1);
+            memory->bus = gba_memory_read_vram_halfword(&memory->gba->ppu,address);
             break;
         // OAM
         case 0x07:
-            gba_memory_access(memory,1);
-            memory->bus.v = gba_memory_read_oam(&memory->gba->ppu,address);
+            gba_memory_access(memory->gba,1);
+            memory->bus = gba_memory_read_oam(&memory->gba->ppu,address);
             break;
         // ROM
         case 0x08: case 0x09:
-            gba_memory_rom_access(memory,address & ~0x01,access,false);
-            memory->bus.v = gba_cartridge_read_rom0_halfword(&memory->gba->cartridge,address);
+            gba_memory_rom_access(memory->gba,address & ~0x01,access,false);
+            memory->bus = gba_cartridge_read_rom0_halfword(&memory->gba->cartridge,address);
             break;
         case 0x0A: case 0x0B:
-            gba_memory_rom_access(memory,address & ~0x01,access,false);
-            memory->bus.v = gba_cartridge_read_rom1_halfword(&memory->gba->cartridge,address);
+            gba_memory_rom_access(memory->gba,address & ~0x01,access,false);
+            memory->bus = gba_cartridge_read_rom1_halfword(&memory->gba->cartridge,address);
             break;
         case 0x0C: case 0x0D:
-            gba_memory_rom_access(memory,address & ~0x01,access,false);
-            memory->bus.v = gba_cartridge_read_rom2_halfword(&memory->gba->cartridge,address);
+            gba_memory_rom_access(memory->gba,address & ~0x01,access,false);
+            memory->bus = gba_cartridge_read_rom2_halfword(&memory->gba->cartridge,address);
             break;
         // SRAM
         case 0x0E: case 0x0F:
-            gba_memory_sram_access(memory,address,access);
-            memory->bus.v = gba_cartridge_read_sram(&memory->gba->cartridge,address);
+            gba_memory_sram_access(memory->gba,address,access);
+            memory->bus = gba_cartridge_read_sram(&memory->gba->cartridge,address);
             break;
         default:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             break;
     }
 
-    return (memory->bus.b[(address & 0x02) | 0x01] << 0x08) | (memory->bus.b[(address & 0x02) | 0x00] << 0x00);
+    return (memory->bus >> ((address & 0x02) << 0x03)) & 0xFFFF;
 }
 
 
@@ -787,55 +845,55 @@ void gba_memory_write_word(gba_memory_t* memory,uint32_t value,uint32_t address,
     switch(address >> 24){
         // EWRAM
         case 0x02:
-            gba_memory_access(memory,6);
+            gba_memory_access(memory->gba,6);
             gba_memory_write_ewram_word(memory,value,address);
             break;
         // IWRAM
         case 0x03:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             gba_memory_write_iwram_word(memory,value,address);
             break;
         // I/O
         case 0x04:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             gba_memory_write_register_word(memory,value,address);
             break;
         // CRAM
         case 0x05:
-            gba_memory_access(memory,2);
+            gba_memory_access(memory->gba,2);
             gba_memory_write_cram_word(&memory->gba->ppu,value,address);
             break;
         // VRAM
         case 0x06:
-            gba_memory_access(memory,2);
+            gba_memory_access(memory->gba,2);
             gba_memory_write_vram_word(&memory->gba->ppu,value,address);
             break;
         // OAM
         case 0x07:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             gba_memory_write_oam_word(&memory->gba->ppu,value,address);
             break;
         // ROM 0
         case 0x08: case 0x09:
-            gba_memory_rom_access(memory,address & ~0x03,access,true);
+            gba_memory_rom_access(memory->gba,address & ~0x03,access,true);
             gba_cartridge_write_rom0_word(&memory->gba->cartridge,value,address);
             break;
         // ROM 1
         case 0x0A: case 0x0B:
-            gba_memory_rom_access(memory,address & ~0x03,access,true);
+            gba_memory_rom_access(memory->gba,address & ~0x03,access,true);
             break;
         // ROM 2
         case 0x0C: case 0x0D:
-            gba_memory_rom_access(memory,address & ~0x03,access,true);
+            gba_memory_rom_access(memory->gba,address & ~0x03,access,true);
             gba_cartridge_write_rom2_word(&memory->gba->cartridge,value,address);
             break;
         // SRAM
         case 0x0E: case 0x0F:
-            gba_memory_sram_access(memory,address,access);
+            gba_memory_sram_access(memory->gba,address,access);
             gba_cartridge_write_sram(&memory->gba->cartridge,(value >> ((address & 0x03) << 0x03)) & 0xFF,address);
             break;
         default:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             break;
     }
 }
@@ -844,65 +902,65 @@ uint32_t gba_memory_read_word(gba_memory_t* memory,uint32_t address,uint8_t acce
     switch(address >> 24){
         // BIOS
         case 0x00:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             if(memory->gba->boot.inserted && address < gba_boot_length){
-                memory->bus.v = gba_memory_read_boot_word(&memory->gba->boot,address);
+                memory->bus = gba_memory_read_boot_word(&memory->gba->boot,address);
             }
             break;
         // EWRAM
         case 0x02:
-            gba_memory_access(memory,6);
-            memory->bus.v = gba_memory_read_ewram_word(memory,address);
+            gba_memory_access(memory->gba,6);
+            memory->bus = gba_memory_read_ewram_word(memory,address);
             break;
         // IWRAM
         case 0x03:
-            gba_memory_access(memory,1);
-            memory->bus.v = gba_memory_read_iwram_word(memory,address);
+            gba_memory_access(memory->gba,1);
+            memory->bus = gba_memory_read_iwram_word(memory,address);
             break;
         // I/O
         case 0x04:
-            gba_memory_access(memory,1);
-            memory->bus.v = gba_memory_read_register_word(memory,address);
+            gba_memory_access(memory->gba,1);
+            memory->bus = gba_memory_read_register_word(memory,address);
             break;
         // CRAM
         case 0x05:
-            gba_memory_access(memory,2);
-            memory->bus.v = gba_memory_read_cram_word(&memory->gba->ppu,address);
+            gba_memory_access(memory->gba,2);
+            memory->bus = gba_memory_read_cram_word(&memory->gba->ppu,address);
             break;
         // VRAM
         case 0x06:
-            gba_memory_access(memory,2);
-            memory->bus.v = gba_memory_read_vram_word(&memory->gba->ppu,address);
+            gba_memory_access(memory->gba,2);
+            memory->bus = gba_memory_read_vram_word(&memory->gba->ppu,address);
             break;
         // OAM
         case 0x07:
-            gba_memory_access(memory,1);
-            memory->bus.v = gba_memory_read_oam(&memory->gba->ppu,address);
+            gba_memory_access(memory->gba,1);
+            memory->bus = gba_memory_read_oam(&memory->gba->ppu,address);
             break;
         // ROM
         case 0x08: case 0x09:
-            gba_memory_rom_access(memory,address & ~0x03,access,true);
-            memory->bus.v = gba_cartridge_read_rom0_word(&memory->gba->cartridge,address);
+            gba_memory_rom_access(memory->gba,address & ~0x03,access,true);
+            memory->bus = gba_cartridge_read_rom0_word(&memory->gba->cartridge,address);
             break;
         case 0x0A: case 0x0B:
-            gba_memory_rom_access(memory,address & ~0x03,access,true);
-            memory->bus.v = gba_cartridge_read_rom1_word(&memory->gba->cartridge,address);
+            gba_memory_rom_access(memory->gba,address & ~0x03,access,true);
+            memory->bus = gba_cartridge_read_rom1_word(&memory->gba->cartridge,address);
             break;
         case 0x0C: case 0x0D:
-            gba_memory_rom_access(memory,address & ~0x03,access,true);
-            memory->bus.v = gba_cartridge_read_rom2_word(&memory->gba->cartridge,address);
+            gba_memory_rom_access(memory->gba,address & ~0x03,access,true);
+            memory->bus = gba_cartridge_read_rom2_word(&memory->gba->cartridge,address);
             break;
         // SRAM
         case 0x0E: case 0x0F:
-            gba_memory_sram_access(memory,address,access);
-            memory->bus.v = gba_cartridge_read_sram(&memory->gba->cartridge,address);
+            gba_memory_sram_access(memory->gba,address,access);
+            memory->bus = gba_cartridge_read_sram(&memory->gba->cartridge,address);
             break;
         default:
-            gba_memory_access(memory,1);
+            gba_memory_access(memory->gba,1);
             break;
     }
 
-    return memory->bus.v;
+    return memory->bus;
 }
 
 
@@ -949,249 +1007,167 @@ void gba_memory_poke_byte(gba_memory_t* memory,uint8_t value,uint32_t address){
 }
 
 uint8_t gba_memory_peek_byte(gba_memory_t* memory,uint32_t address){
-    gba_word_t value = {0};
+
+    uint32_t value = memory->bus;
 
     switch(address >> 24){
         // BIOS
         case 0x00:
             if(memory->gba->boot.inserted && address < gba_boot_length){
-                value.v = gba_memory_read_boot_byte(&memory->gba->boot,address);
-            }
-            else{
-                value = memory->bus;
+                value = gba_memory_read_boot_byte(&memory->gba->boot,address);
             }
             break;
         // EWRAM
         case 0x02:
-            value.v = gba_memory_read_ewram_byte(memory,address);
+            value = gba_memory_read_ewram_byte(memory,address);
             break;
         // IWRAM
         case 0x03:
-            value.v = gba_memory_peek_iwram_byte(memory,address);
+            value = gba_memory_peek_iwram_byte(memory,address);
             break;
         // I/O
         case 0x04:
-            value.v = gba_memory_read_register_byte(memory,address);
+            value = gba_memory_read_register_byte(memory,address);
             break;
         // CRAM
         case 0x05:
-            value.v = gba_memory_read_cram_byte(&memory->gba->ppu,address);
+            value = gba_memory_read_cram_byte(&memory->gba->ppu,address);
             break;
         // VRAM
         case 0x06:
-            value.v = gba_memory_read_vram_byte(&memory->gba->ppu,address);
+            value = gba_memory_read_vram_byte(&memory->gba->ppu,address);
             break;
         // OAM
         case 0x07:
-            value.v = gba_memory_read_oam(&memory->gba->ppu,address);
+            value = gba_memory_read_oam(&memory->gba->ppu,address);
             break;
         // ROM
         case 0x08: case 0x09:
-            value.v = gba_cartridge_read_rom0_byte(&memory->gba->cartridge,address);
+            value = gba_cartridge_read_rom0_byte(&memory->gba->cartridge,address);
             break;
         case 0x0A: case 0x0B:
-            value.v = gba_cartridge_read_rom1_byte(&memory->gba->cartridge,address);
+            value = gba_cartridge_read_rom1_byte(&memory->gba->cartridge,address);
             break;
         case 0x0C: case 0x0D:
-            value.v = gba_cartridge_read_rom2_byte(&memory->gba->cartridge,address);
+            value = gba_cartridge_read_rom2_byte(&memory->gba->cartridge,address);
             break;
         // SRAM
         case 0x0E: case 0x0F:
-            value.v = gba_cartridge_read_sram(&memory->gba->cartridge,address);
-            break;
-        default:
-            value = memory->bus;
+            value = gba_cartridge_read_sram(&memory->gba->cartridge,address);
             break;
     }
 
-    return value.b[address & 0x03];
+    return (value >> ((address & 0x03) << 0x03)) & 0xFF;
 }
-
 
 uint16_t gba_memory_peek_halfword(gba_memory_t* memory,uint32_t address){
-    gba_word_t value = {0};
+
+    uint32_t value = memory->bus;
 
     switch(address >> 24){
         // BIOS
         case 0x00:
             if(memory->gba->boot.inserted && address < gba_boot_length){
-                value.v = gba_memory_read_boot_halfword(&memory->gba->boot,address);
-            }
-            else{
-                value = memory->bus;
+                value = gba_memory_read_boot_halfword(&memory->gba->boot,address);
             }
             break;
         // EWRAM
         case 0x02:
-            value.v = gba_memory_read_ewram_halfword(memory,address);
+            value = gba_memory_read_ewram_halfword(memory,address);
             break;
         // IWRAM
         case 0x03:
-            value.v = gba_memory_peek_iwram_halfword(memory,address);
+            value = gba_memory_peek_iwram_halfword(memory,address);
             break;
         // I/O
         case 0x04:
-            value.v = gba_memory_read_register_halfword(memory,address);
+            value = gba_memory_read_register_halfword(memory,address);
             break;
         // CRAM
         case 0x05:
-            value.v = gba_memory_read_cram_halfword(&memory->gba->ppu,address);
+            value = gba_memory_read_cram_halfword(&memory->gba->ppu,address);
             break;
         // VRAM
         case 0x06:
-            value.v = gba_memory_read_vram_halfword(&memory->gba->ppu,address);
+            value = gba_memory_read_vram_halfword(&memory->gba->ppu,address);
             break;
         // OAM
         case 0x07:
-            value.v = gba_memory_read_oam(&memory->gba->ppu,address);
+            value = gba_memory_read_oam(&memory->gba->ppu,address);
             break;
         // ROM
         case 0x08: case 0x09:
-            value.v = gba_cartridge_read_rom0_halfword(&memory->gba->cartridge,address);
+            value = gba_cartridge_read_rom0_halfword(&memory->gba->cartridge,address);
             break;
         case 0x0A: case 0x0B:
-            value.v = gba_cartridge_read_rom1_halfword(&memory->gba->cartridge,address);
+            value = gba_cartridge_read_rom1_halfword(&memory->gba->cartridge,address);
             break;
         case 0x0C: case 0x0D:
-            value.v = gba_cartridge_read_rom2_halfword(&memory->gba->cartridge,address);
+            value = gba_cartridge_read_rom2_halfword(&memory->gba->cartridge,address);
             break;
         // SRAM
         case 0x0E: case 0x0F:
-            value.v = gba_cartridge_read_sram(&memory->gba->cartridge,address);
-            break;
-        default:
-            value = memory->bus;
+            value = gba_cartridge_read_sram(&memory->gba->cartridge,address);
             break;
     }
 
-    return (value.b[(address & 0x02) | 0x01] << 0x08) | (value.b[(address & 0x02) | 0x00] << 0x00);
+    return (value >> ((address & 0x02) << 0x03)) & 0xFFFF;
 }
-
 
 uint32_t gba_memory_peek_word(gba_memory_t* memory,uint32_t address){
-    gba_word_t value = {0};
+    
+    uint32_t value = memory->bus;
 
     switch(address >> 24){
         // BIOS
         case 0x00:
             if(memory->gba->boot.inserted && address < gba_boot_length){
-                value.v = gba_memory_read_boot_word(&memory->gba->boot,address);
-            }
-            else{
-                value = memory->bus;
+                value = gba_memory_read_boot_word(&memory->gba->boot,address);
             }
             break;
         // EWRAM
         case 0x02:
-            value.v = gba_memory_read_ewram_word(memory,address);
+            value = gba_memory_read_ewram_word(memory,address);
             break;
         // IWRAM
         case 0x03:
-            value.v = gba_memory_peek_iwram_word(memory,address);
+            value = gba_memory_peek_iwram_word(memory,address);
             break;
         // I/O
         case 0x04:
-            value.v = gba_memory_read_register_word(memory,address);
+            value = gba_memory_read_register_word(memory,address);
             break;
         // CRAM
         case 0x05:
-            value.v = gba_memory_read_cram_word(&memory->gba->ppu,address);
+            value = gba_memory_read_cram_word(&memory->gba->ppu,address);
             break;
         // VRAM
         case 0x06:
-            value.v = gba_memory_read_vram_word(&memory->gba->ppu,address);
+            value = gba_memory_read_vram_word(&memory->gba->ppu,address);
             break;
         // OAM
         case 0x07:
-            value.v = gba_memory_read_oam(&memory->gba->ppu,address);
+            value = gba_memory_read_oam(&memory->gba->ppu,address);
             break;
         // ROM
         case 0x08: case 0x09:
-            value.v = gba_cartridge_read_rom0_word(&memory->gba->cartridge,address);
+            value = gba_cartridge_read_rom0_word(&memory->gba->cartridge,address);
             break;
         case 0x0A: case 0x0B:
-            value.v = gba_cartridge_read_rom1_word(&memory->gba->cartridge,address);
+            value = gba_cartridge_read_rom1_word(&memory->gba->cartridge,address);
             break;
         case 0x0C: case 0x0D:
-            value.v = gba_cartridge_read_rom2_word(&memory->gba->cartridge,address);
+            value = gba_cartridge_read_rom2_word(&memory->gba->cartridge,address);
             break;
         // SRAM
         case 0x0E: case 0x0F:
-            value.v = gba_cartridge_read_sram(&memory->gba->cartridge,address);
-            break;
-        default:
-            value = memory->bus;
+            value = gba_cartridge_read_sram(&memory->gba->cartridge,address);
             break;
     }
 
-    return value.v;
+    return value;
 }
 
-
-
-void gba_memory_access(gba_memory_t* memory,int cycles){
-    gba_t* gba = memory->gba;
-
-    gba->cpu.idle_parallel_cycles = 0;
-
-    if(!gba->dma.running && gba->dma.pending && !memory->bus_locked){
-        gba_dma_execute(&gba->dma);
-    }
-    
-    gba_schedule_run(gba,cycles);
-
-    gba_prefetch_t* prefetch = &gba->prefetch;
-    
-    if(gba_prefetch_need_clock(prefetch)){
-        gba_prefetch_clock(prefetch,cycles);
-    }
-}
-
-void gba_memory_rom_access(gba_memory_t* memory,uint32_t address,uint8_t access,bool word){
-    gba_t* gba = memory->gba;
-
-    gba->cpu.idle_parallel_cycles = 0;
-
-    if(!gba->dma.running && gba->dma.pending && !memory->bus_locked){
-        gba_dma_execute(&gba->dma);
-    }
-
-    if((access & gba_dma_access) || !(access & gba_code_access)){
-
-        if(!(address & 0x1FFFF)) access &= ~gba_sequential_access;
-
-        uint8_t cycles = 0;
-
-        if(gba->prefetch.head > 0){
-            cycles += gba_prefetch_reset(&gba->prefetch);
-        }
-
-        uint8_t page = (address >> 24) & 7;
-        
-        cycles += memory->waitstate_table[page][access & gba_sequential_access];
-
-        if(word) cycles += memory->waitstate_table[page][gba_sequential_access];
-        
-        gba_schedule_run(gba,cycles);
-    }
-    else{
-        gba_prefetch_access(&gba->prefetch,address,access,word);
-    }
-}
-
-void gba_memory_sram_access(gba_memory_t* memory,uint32_t address,uint8_t access){
-    gba_t* gba = memory->gba;
-
-    gba->cpu.idle_parallel_cycles = 0;
-    
-    if(!gba->dma.running && gba->dma.pending && !memory->bus_locked){
-        gba_dma_execute(&gba->dma);
-    }
-
-    uint8_t cycles = memory->waitstate_table[(address >> 24) & 7][access & gba_sequential_access];
-
-    gba_schedule_run(gba,cycles);
-}
 
 
 void gba_memory_update_waitstate_table(gba_memory_t* memory){
@@ -1282,5 +1258,5 @@ void gba_memory_reset(gba_memory_t* memory){
 
     memory->bus_locked = false;
     memory->iwram_bus = 0x00;
-    memory->bus.v = 0x00;
+    memory->bus = 0x00;
 }

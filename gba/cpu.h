@@ -96,7 +96,6 @@ typedef enum _gba_cpu_shift_t {
 } gba_cpu_shift_t;
 
 typedef struct _gba_cpu_instruction_data_t {
-    bool thumb;
     uint32_t address;
     uint32_t opcode;
 } gba_cpu_instruction_data_t;
@@ -109,10 +108,9 @@ typedef struct _gba_cpu_pipeline_t {
     gba_cpu_instruction_data_t execute;
 } gba_cpu_pipeline_t;
 
+
 typedef struct _gba_cpu_t {
     gba_t* gba;
-
-    bool halted;
 
     uint32_t r8_r12[2][5];
     uint32_t r13[6];       // Stack Pointer (SP)
@@ -125,8 +123,8 @@ typedef struct _gba_cpu_t {
 
     gba_cpu_pipeline_t pipeline;
 
+    bool halted;
     bool irq_pending;
-    
     uint64_t idle_parallel_cycles;
 } gba_cpu_t;
 
@@ -146,6 +144,78 @@ extern const uint8_t gba_cpu_mode_bank[32];
 #define gba_cpu_set_logical_flag(result,carry)\
     gba_cpu_set_flag(gba_cpu_carry_flag,carry);\
     gba_cpu_set_nz_flag(result)\
+
+
+#define gba_cpu_alu_arithmetic(op1,op2,carry,set_flags)({                               \
+    uint32_t _op1 = op1;                                                                \
+    uint32_t _op2 = op2;                                                                \
+    uint64_t _r64 = (uint64_t)_op1 + _op2 + ((carry) != 0);                             \
+    uint32_t _r32 = _r64;                                                               \
+    if(set_flags){                                                                      \
+        gba_cpu_set_nz_flag(_r32);                                                      \
+        gba_cpu_set_flag(gba_cpu_carry_flag,_r64 >> 32);                                \
+        gba_cpu_set_flag(gba_cpu_overflow_flag,(~(_op1 ^ _op2) & (_op1 ^ _r32)) >> 31); \
+    }                                                                                   \
+    _r32;                                                                               \
+})
+
+
+#define gba_cpu_lsl(value,shift,carry)({               \
+    uint32_t _v = value;                               \
+    uint8_t _s = shift;                                \
+    if(_s){                                            \
+        carry = (_s < 33) ? _v & (1 << (32 - _s)) : 0; \
+        _v = (_s < 32) ? _v << _s : 0;                 \
+    }                                                  \
+    _v;                                                \
+})
+
+#define gba_cpu_lsr(value,shift,carry)({              \
+    uint32_t _v = value;                              \
+    uint8_t _s = shift;                               \
+    if(_s){                                           \
+        carry = (_s < 33) ? _v & (1 << (_s - 1)) : 0; \
+        _v = (_s < 32) ? _v >> _s : 0;                \
+    }                                                 \
+    _v;                                               \
+})
+
+
+#define gba_cpu_asr(value,shift,carry)({  \
+    uint32_t _v = value;                  \
+    uint8_t _s = shift;                   \
+    if(_s){                               \
+        if(_s < 32){                      \
+            carry = _v & (1 << (_s - 1)); \
+            _v = (int32_t)_v >> _s;       \
+        }                                 \
+        else{                             \
+            carry = _v & (1 << 31);       \
+            _v = (int32_t)_v >> 31;       \
+        }                                 \
+    }                                     \
+    _v;                                   \
+})
+
+#define gba_cpu_ror(value,shift,carry)({         \
+    uint32_t _v = value;                         \
+    uint8_t _s = shift;                          \
+    if(_s){                                      \
+        _s &= 31;                                \
+        if(_s){                                  \
+            _v = (_v >> _s) | (_v << (32 - _s)); \
+        }                                        \
+        carry = _v & (1 << 31);                  \
+    }                                            \
+    _v;                                          \
+})
+
+#define gba_cpu_rrx(value,carry)({ \
+    uint32_t _v = value;           \
+    uint32_t _c = carry;           \
+    carry = _v & 1;                \
+    (_v >> 1) | (_c << 31);        \
+})
 
 
 #ifdef __cplusplus
@@ -171,21 +241,9 @@ uint32_t gba_cpu_read_word_rotate(gba_cpu_t* cpu,uint32_t address,uint8_t access
 
 
 void gba_cpu_set_cpsr(gba_cpu_t* cpu,uint32_t value);
-
 void gba_cpu_set_mode(gba_cpu_t* cpu,uint8_t new_mode);
-
-void gba_cpu_reload_pipeline(gba_cpu_t* cpu);
-
 bool gba_cpu_valid_mode(uint8_t mode);
 
-
-uint32_t gba_cpu_alu_arithmetic(gba_cpu_t* cpu,uint32_t op1,uint32_t op2,bool carry,bool set_flags);
-
-uint32_t gba_cpu_lsl(uint32_t value,uint8_t shift,bool* carry);
-uint32_t gba_cpu_lsr(uint32_t value,uint8_t shift,bool* carry);
-uint32_t gba_cpu_asr(uint32_t value,uint8_t shift,bool* carry);
-uint32_t gba_cpu_ror(uint32_t value,uint8_t shift,bool* carry);
-uint32_t gba_cpu_rrx(uint32_t value,bool* carry);
 
 void gba_cpu_execute(gba_cpu_t* cpu);
 

@@ -7,36 +7,36 @@ typedef enum _gba_event_id_t {
     gba_event_ppu_hblank,
     gba_event_ppu_end_scanline,
     gba_event_ppu_scanline_match,
-    
-    gba_event_apu_frame_sequencer,
+
     gba_event_apu_sample,
+    gba_event_apu_frame_sequencer,
     
-    gba_event_dma0_pending,
-    gba_event_dma1_pending,
-    gba_event_dma2_pending,
-    gba_event_dma3_pending,
+    gba_event_dma_ch0_pending,
+    gba_event_dma_ch1_pending,
+    gba_event_dma_ch2_pending,
+    gba_event_dma_ch3_pending,
 
     gba_event_serial_transfer,
 
-    gba_event_timer0_overflow,
-    gba_event_timer1_overflow,
-    gba_event_timer2_overflow,
-    gba_event_timer3_overflow,
+    gba_event_timer_ch0_overflow,
+    gba_event_timer_ch1_overflow,
+    gba_event_timer_ch2_overflow,
+    gba_event_timer_ch3_overflow,
 
-    gba_event_timer0_load_value,
-    gba_event_timer1_load_value,
-    gba_event_timer2_load_value,
-    gba_event_timer3_load_value,
+    gba_event_timer_ch0_load_value,
+    gba_event_timer_ch1_load_value,
+    gba_event_timer_ch2_load_value,
+    gba_event_timer_ch3_load_value,
 
-    gba_event_timer0_write_reload,
-    gba_event_timer1_write_reload,
-    gba_event_timer2_write_reload,
-    gba_event_timer3_write_reload,
+    gba_event_timer_ch0_load_reload_value,
+    gba_event_timer_ch1_load_reload_value,
+    gba_event_timer_ch2_load_reload_value,
+    gba_event_timer_ch3_load_reload_value,
 
-    gba_event_timer0_write_control,
-    gba_event_timer1_write_control,
-    gba_event_timer2_write_control,
-    gba_event_timer3_write_control,
+    gba_event_timer_ch0_load_control_value,
+    gba_event_timer_ch1_load_control_value,
+    gba_event_timer_ch2_load_control_value,
+    gba_event_timer_ch3_load_control_value,
 
     gba_event_interrupt_update_flag,
     gba_event_interrupt_update_register,
@@ -44,6 +44,7 @@ typedef enum _gba_event_id_t {
     gba_event_interrupt_update_irq_line,
 
     gba_event_id_count,
+    gba_event_id_max_count = gba_event_id_count * 2,
 } gba_event_id_t;
 
 typedef struct _gba_event_t {
@@ -55,10 +56,14 @@ typedef struct _gba_event_t {
 
 typedef struct _gba_schedule_t {
     gba_t* gba;
-    gba_event_t buffer[gba_event_id_count];
+    gba_event_t buffer[gba_event_id_max_count];
     gba_event_t* avaliable;
     gba_event_t* pending;
 } gba_schedule_t;
+
+typedef void (*gba_schedule_callback_t)(gba_t* gba);
+
+extern const gba_schedule_callback_t gba_schedule_callbacks[gba_event_id_count];
 
 #ifdef __cplusplus
 extern "C" {
@@ -66,7 +71,7 @@ extern "C" {
 
 void gba_schedule_init(gba_schedule_t* schedule,gba_t* gba);
 
-void gba_schedule_run(gba_t* gba,int cycles);
+void gba_schedule_clock(gba_schedule_t* schedule,uint64_t next_cycle);
 
 void gba_schedule_add(gba_t* gba,uint8_t id,uint64_t cycle);
 

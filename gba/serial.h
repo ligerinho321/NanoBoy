@@ -57,7 +57,7 @@ void gba_serial_fifo_push(gba_serial_fifo_t* fifo,uint8_t value);
 uint8_t gba_serial_fifo_pop(gba_serial_fifo_t* fifo);
 void gba_serial_fifo_clear(gba_serial_fifo_t* fifo);
 
-void gba_serial_transfer(gba_serial_t* serial);
+void gba_serial_transfer(gba_t* gba);
 
 void gba_serial_write_register_byte(void* data,uint8_t value,uint16_t address);
 uint8_t gba_serial_read_register_byte(void* data,uint16_t address);

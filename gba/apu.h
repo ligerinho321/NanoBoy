@@ -85,7 +85,7 @@ typedef struct _gba_square_t {
     uint8_t new_duty;
     uint8_t duty;
     uint8_t duty_pos;
-    gba_halfword_t frequency;
+    uint16_t frequency;
     uint32_t timer;
     int8_t output;
 } gba_square_t;
@@ -99,7 +99,7 @@ typedef struct _gba_wave_t {
     gba_length_counter_t length_counter;
     uint8_t volume_code;
     bool force_volume;
-    gba_halfword_t frequency;
+    uint16_t frequency;
     uint32_t timer;
     uint8_t ram[32];
     uint8_t sample_buffer;
@@ -198,9 +198,8 @@ void gba_apu_update(gba_apu_t* apu);
 
 void gba_apu_frame_end(gba_apu_t* apu);
 
-void gba_apu_sample(gba_apu_t* apu);
-
-void gba_apu_frame_sequencer_clock(gba_apu_t* apu);
+void gba_apu_sample(gba_t* gba);
+void gba_apu_frame_sequencer(gba_t* gba);
 
 void gba_length_counter_clock(gba_length_counter_t* length_counter,bool* channel_enabled);
 

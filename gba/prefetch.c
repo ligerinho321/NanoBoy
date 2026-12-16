@@ -52,7 +52,7 @@ void gba_prefetch_clock(gba_prefetch_t* prefetch,int cycles){
 }
 
 
-uint8_t gba_prefetch_read_halfword(gba_prefetch_t* prefetch){
+static inline uint8_t gba_prefetch_read_halfword(gba_prefetch_t* prefetch){
 
     if(prefetch->countdown == 0){
         prefetch->countdown = prefetch->waitstate_table[(prefetch->tail >> 24) & 7][prefetch->sequential];
@@ -83,7 +83,7 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
         access &= ~gba_sequential_access;
 
         if(prefetch->head > 0 && gba_prefetch_reset(prefetch)){
-            gba_schedule_run(prefetch->gba,1);
+            gba_add_cycles(prefetch->gba,1);
         }
     }
     else if(prefetch->full && prefetch->length == 0){
@@ -109,7 +109,7 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
 
             if(word) cycles += gba_prefetch_read_halfword(prefetch);
 
-            gba_schedule_run(prefetch->gba,cycles);
+            gba_add_cycles(prefetch->gba,cycles);
 
             return;
         }
@@ -119,7 +119,7 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
 
             if(word) cycles += gba_prefetch_read_halfword(prefetch);
 
-            gba_schedule_run(prefetch->gba,cycles);
+            gba_add_cycles(prefetch->gba,cycles);
 
             return;
         }
@@ -134,7 +134,7 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
 
                 if(word) cycles += prefetch->waitstate_table[page][gba_sequential_access];
 
-                gba_schedule_run(prefetch->gba,cycles);
+                gba_add_cycles(prefetch->gba,cycles);
 
                 return;
             }
@@ -143,7 +143,7 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
 
                 if(word) cycles += prefetch->waitstate_table[(address >> 24) & 7][access & gba_sequential_access];
 
-                gba_schedule_run(prefetch->gba,cycles);
+                gba_add_cycles(prefetch->gba,cycles);
 
                 return;
             }
@@ -159,7 +159,7 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
             prefetch->head += 2;
             --prefetch->length;
 
-            gba_schedule_run(prefetch->gba,1);
+            gba_add_cycles(prefetch->gba,1);
             
             if(gba_prefetch_need_clock(prefetch)){
                 gba_prefetch_clock(prefetch,1);
@@ -167,15 +167,15 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
         }
         else{
             if(*prefetch->enabled || prefetch->countdown){
-                gba_schedule_run(prefetch->gba,gba_prefetch_read_halfword(prefetch));
+                gba_add_cycles(prefetch->gba,gba_prefetch_read_halfword(prefetch));
             }
             else{
-                gba_schedule_run(prefetch->gba,prefetch->waitstate_table[(address >> 24) & 7][access & gba_sequential_access]);
+                gba_add_cycles(prefetch->gba,prefetch->waitstate_table[(address >> 24) & 7][access & gba_sequential_access]);
             }
         }
     }
     else{
-        gba_schedule_run(prefetch->gba,1);
+        gba_add_cycles(prefetch->gba,1);
 
         if(gba_prefetch_need_clock(prefetch)){
             gba_prefetch_clock(prefetch,1);

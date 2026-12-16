@@ -468,8 +468,13 @@ void gba_debugger_t::render(){
 
         ImGui::SameLine();
 
+        if(ImGui::Button("Step Scanline")) gba_execute_step_scanline(gba);
+
+        ImGui::SameLine();
+
         if(ImGui::Button("Step Frame")) gba_execute_step_frame(gba);
 
+        
         if(ImGui::BeginTable("DebuggerTable",2)){
 
             ImGui::TableSetupColumn(nullptr,ImGuiTableColumnFlags_WidthStretch);

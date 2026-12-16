@@ -54,16 +54,6 @@ enum {
 
 typedef struct _gba_t gba_t;
 
-typedef union _gba_halfword_t {
-    uint8_t b[2];
-    uint16_t v;
-} gba_halfword_t;
-
-typedef union _gba_register32_t {
-    uint8_t b[4];
-    uint32_t v;
-} gba_word_t;
-
 typedef struct _gba_ppu_handler_t {
     void (*callback)(void*);
     void* userdata;

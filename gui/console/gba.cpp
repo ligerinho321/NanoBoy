@@ -10,6 +10,8 @@ gba_console_t::gba_console_t(nanoboy_t* _nanoboy):console_t(_nanoboy){
     tilemap_viewer.init(gba,nanoboy->renderer);
     palette_viewer.init(gba,nanoboy->renderer);
     wave_form.init(gba);
+
+    init_rgba_lut();
 }
 
 gba_console_t::~gba_console_t(){
@@ -52,6 +54,21 @@ void gba_console_t::keypad_callback(void* data,uint8_t* status){
 }
 
 
+void gba_console_t::init_rgba_lut(){
+    for(int i = 0; i < 32768; ++i){
+        uint8_t r5 = (i >> 0x00) & 0x1F;
+        uint8_t g5 = (i >> 0x05) & 0x1F;
+        uint8_t b5 = (i >> 0x0A) & 0x1F;
+
+        uint8_t r8 = (uint8_t)((r5 << 0x03) | (r5 >> 0x02));
+        uint8_t g8 = (uint8_t)((g5 << 0x03) | (g5 >> 0x02));
+        uint8_t b8 = (uint8_t)((b5 << 0x03) | (b5 >> 0x02));
+
+        rgba_lut[i] = (r8 << 0x00) | (g8 << 0x08) | (b8 << 0x10) | 0xFF000000;
+    }
+}
+
+
 void gba_console_t::create_screen_texture(){
     if(screen_texture != nullptr){
         SDL_DestroyTexture(screen_texture);
@@ -69,20 +86,14 @@ void gba_console_t::create_screen_texture(){
 }
 
 void gba_console_t::update_screen_texture(){
-    uint8_t* dst = nullptr;
+    uint32_t* dst = nullptr;
     int pitch = 0;
     SDL_LockTexture(screen_texture,nullptr,(void**)&dst,&pitch);
 
     uint16_t* src = gba->ppu.screen;
 
     for(int i = 0; i < gba_screen_length; ++i){
-
-        SDL_Color color = rgb15_to_rgba32(*src++);
-
-        *dst++ = color.r;
-        *dst++ = color.g;
-        *dst++ = color.b;
-        *dst++ = color.a;
+        *dst++ = rgba_lut[*src++];
     }
 
 

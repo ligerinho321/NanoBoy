@@ -43,7 +43,7 @@ void gba_cpu_idle_cycle(gba_cpu_t* cpu){
 
     if(!cpu->idle_parallel_cycles){
 
-        gba_schedule_run(cpu->gba,1);
+        gba_add_cycles(cpu->gba,1);
 
         gba_prefetch_t* prefetch = &cpu->gba->prefetch;
 
@@ -66,7 +66,7 @@ static void gba_cpu_halt_cycle(gba_cpu_t* cpu){
     }
 
     if(!cpu->idle_parallel_cycles){
-        gba_schedule_run(cpu->gba,1);
+        gba_add_cycles(cpu->gba,1);
 
         gba_prefetch_t* prefetch = &cpu->gba->prefetch;
 
@@ -195,58 +195,6 @@ void gba_cpu_set_mode(gba_cpu_t* cpu,uint8_t new_mode){
     cpu->r[14] = cpu->r14[new_mode_bank];
 }
 
-void gba_cpu_reload_pipeline(gba_cpu_t* cpu){
-    gba_cpu_pipeline_t* pipeline = &cpu->pipeline;
-
-    pipeline->reload = false;
-
-    if(cpu->cpsr & gba_cpu_thumb_flag){
-
-        cpu->r[15] &= ~1;
-
-        gba_prefetch_force_nonsequential(cpu->gba,cpu->r[15]);
-
-        pipeline->execute.thumb = true;
-        pipeline->execute.address = cpu->r[15] + 0;
-        pipeline->execute.opcode = gba_cpu_read_halfword(cpu,pipeline->execute.address,gba_nonsequential_access | gba_code_access);
-
-        pipeline->decode.thumb = true;
-        pipeline->decode.address = cpu->r[15] + 2;
-        pipeline->decode.opcode = gba_cpu_read_halfword(cpu,pipeline->decode.address,gba_sequential_access | gba_code_access);
-        
-        pipeline->fetch.address = cpu->r[15] + 4;
-
-        cpu->irq_pending = cpu->gba->interrupt.irq_line;
-
-        pipeline->fetch.opcode = gba_cpu_read_halfword(cpu,pipeline->fetch.address,gba_sequential_access | gba_code_access);
-
-        pipeline->access = gba_sequential_access | gba_code_access;
-        cpu->r[15] += 4;
-    }
-    else{
-        cpu->r[15] &= ~3;
-
-        gba_prefetch_force_nonsequential(cpu->gba,cpu->r[15]);
-
-        pipeline->execute.thumb = false;
-        pipeline->execute.address = cpu->r[15] + 0;
-        pipeline->execute.opcode = gba_cpu_read_word(cpu,pipeline->execute.address,gba_nonsequential_access | gba_code_access);
-
-        pipeline->decode.thumb = false;
-        pipeline->decode.address = cpu->r[15] + 4;
-        pipeline->decode.opcode = gba_cpu_read_word(cpu,pipeline->decode.address,gba_sequential_access | gba_code_access);
-
-        pipeline->fetch.address = cpu->r[15] + 8;
-
-        cpu->irq_pending = cpu->gba->interrupt.irq_line;
-
-        pipeline->fetch.opcode = gba_cpu_read_word(cpu,pipeline->fetch.address,gba_sequential_access | gba_code_access);
-
-        pipeline->access = gba_sequential_access | gba_code_access;
-        cpu->r[15] += 8;
-    }
-}
-
 bool gba_cpu_valid_mode(uint8_t mode){
     if(
         mode == gba_cpu_user_mode ||
@@ -262,68 +210,6 @@ bool gba_cpu_valid_mode(uint8_t mode){
     else{
         return false;
     }
-}
-
-
-uint32_t gba_cpu_alu_arithmetic(gba_cpu_t* cpu,uint32_t op1,uint32_t op2,bool carry,bool set_flags){
-    uint64_t result64 = (uint64_t)op1 + op2 + carry;
-    uint32_t result32 = result64;
-
-    if(set_flags){
-        gba_cpu_set_nz_flag(result32);
-        gba_cpu_set_flag(gba_cpu_carry_flag,result64 >> 32);
-        gba_cpu_set_flag(gba_cpu_overflow_flag,(~(op1 ^ op2) & (op1 ^ result32)) >> 31);
-    }
-
-    return result32;
-}
-
-
-uint32_t gba_cpu_lsl(uint32_t value,uint8_t shift,bool* carry){
-    if(shift){
-        *carry = shift < 33 ? (value & (1 << (32 - shift))) : 0;
-        value = shift < 32 ? (value << shift) : 0;
-    }
-    return value;
-}
-
-uint32_t gba_cpu_lsr(uint32_t value,uint8_t shift,bool* carry){
-    if(shift){
-        *carry = shift < 33 ? (value & (1 << (shift - 1))) : 0;
-        value = shift < 32 ? (value >> shift) : 0;
-    }
-    return value;
-}
-
-uint32_t gba_cpu_asr(uint32_t value,uint8_t shift,bool* carry){
-    if(shift){
-        if(shift < 32){
-            *carry = value & (1 << (shift - 1));
-            value = (int32_t)value >> shift;
-        }
-        else{
-            *carry = value & (1 << 31);
-            value = (int32_t)value >> 31;
-        }
-    }
-    return value;
-}
-
-uint32_t gba_cpu_ror(uint32_t value,uint8_t shift,bool* carry){
-    if(shift){
-        shift &= 31;
-        if(shift){
-            value = (value >> shift) | (value << (32 - shift));
-        }
-        *carry = value & (1 << 31);
-    }
-    return value;
-}
-
-uint32_t gba_cpu_rrx(uint32_t value,bool* carry){
-    bool carry_in = *carry;
-    *carry = value & 1;
-    return (value >> 1) | (carry_in << 31);
 }
 
 
@@ -343,44 +229,90 @@ static inline void gba_cpu_irq(gba_cpu_t* cpu){
 
     cpu->r[15] = gba_cpu_irq_vector;
 
-    gba_cpu_reload_pipeline(cpu);
+    cpu->pipeline.reload = true;
+}
+
+static inline void gba_cpu_reload_pipeline(gba_cpu_t* cpu){
+    gba_cpu_pipeline_t* pipeline = &cpu->pipeline;
+
+    pipeline->reload = false;
+
+    if(cpu->cpsr & gba_cpu_thumb_flag){
+
+        cpu->r[15] &= ~1;
+
+        gba_prefetch_force_nonsequential(cpu->gba,cpu->r[15]);
+
+        pipeline->execute.address = cpu->r[15] + 0;
+        pipeline->execute.opcode = gba_cpu_read_halfword(cpu,pipeline->execute.address,gba_nonsequential_access | gba_code_access);
+
+        pipeline->decode.address = cpu->r[15] + 2;
+        pipeline->decode.opcode = gba_cpu_read_halfword(cpu,pipeline->decode.address,gba_sequential_access | gba_code_access);
+
+        cpu->irq_pending = cpu->gba->interrupt.irq_line;
+
+        pipeline->fetch.address = cpu->r[15] + 4;
+        pipeline->fetch.opcode = gba_cpu_read_halfword(cpu,pipeline->fetch.address,gba_sequential_access | gba_code_access);
+
+        pipeline->access = gba_sequential_access | gba_code_access;
+        cpu->r[15] += 4;
+    }
+    else{
+        cpu->r[15] &= ~3;
+
+        gba_prefetch_force_nonsequential(cpu->gba,cpu->r[15]);
+
+        pipeline->execute.address = cpu->r[15] + 0;
+        pipeline->execute.opcode = gba_cpu_read_word(cpu,pipeline->execute.address,gba_nonsequential_access | gba_code_access);
+
+        pipeline->decode.address = cpu->r[15] + 4;
+        pipeline->decode.opcode = gba_cpu_read_word(cpu,pipeline->decode.address,gba_sequential_access | gba_code_access);
+
+        cpu->irq_pending = cpu->gba->interrupt.irq_line;
+
+        pipeline->fetch.address = cpu->r[15] + 8;
+        pipeline->fetch.opcode = gba_cpu_read_word(cpu,pipeline->fetch.address,gba_sequential_access | gba_code_access);
+
+        pipeline->access = gba_sequential_access | gba_code_access;
+        cpu->r[15] += 8;
+    }
 }
 
 
 void gba_cpu_execute(gba_cpu_t* cpu){
 
-    if(cpu->irq_pending && !(cpu->cpsr & gba_cpu_irq_flag)){
-        gba_cpu_irq(cpu);
-        return;
-    }
-
-    // DMA should be executed here because, if it triggers a HALT, it must be executed immediately following the transfer.
-    if(!cpu->gba->dma.running && cpu->gba->dma.pending){
-        cpu->idle_parallel_cycles += gba_dma_execute(&cpu->gba->dma);
-    }
-
-    if(cpu->halted){
-        if(cpu->gba->interrupt.pending_irq){
-            cpu->halted = false;
-            gba_cpu_halt_cycle(cpu);
-        }
-        gba_cpu_halt_cycle(cpu);
-        return;
-    }
-
     gba_cpu_pipeline_t* pipeline = &cpu->pipeline;
     
-    if(pipeline->execute.thumb){
-        uint32_t i = (pipeline->execute.opcode & 0x0000FF80) >> 7;
-
-        gba_cpu_thumb_table[i](cpu,pipeline->execute.opcode);
+    if(cpu->irq_pending && !(cpu->cpsr & gba_cpu_irq_flag)){
+        gba_cpu_irq(cpu);
     }
     else{
-        if(gba_cpu_condition_table[((pipeline->execute.opcode >> 24) & 0xF0) | (cpu->cpsr >> 28)]){
+        // DMA should be executed here because, if it triggers a HALT, it must be executed immediately following the transfer.
+        if(__builtin_expect(!cpu->gba->dma.running && cpu->gba->dma.pending,0)){
+            cpu->idle_parallel_cycles += gba_dma_execute(&cpu->gba->dma);
+        }
 
-            uint32_t i = ((pipeline->execute.opcode & 0x0FF00000) >> 16) | ((pipeline->execute.opcode & 0x000000F0) >> 4);
+        if(cpu->halted){
+            if(cpu->gba->interrupt.pending_irq){
+                cpu->halted = false;
+                gba_cpu_halt_cycle(cpu);
+            }
+            gba_cpu_halt_cycle(cpu);
+            return;
+        }
 
-            gba_cpu_arm_table[i](cpu,pipeline->execute.opcode);
+        if(cpu->cpsr & gba_cpu_thumb_flag){
+            uint32_t i = (pipeline->execute.opcode & 0x0000FFC0) >> 6;
+
+            gba_cpu_thumb_table[i](cpu,pipeline->execute.opcode);
+        }
+        else{
+            if(gba_cpu_condition_table[((pipeline->execute.opcode >> 24) & 0xF0) | (cpu->cpsr >> 28)]){
+
+                uint32_t i = ((pipeline->execute.opcode & 0x0FF00000) >> 16) | ((pipeline->execute.opcode & 0x000000F0) >> 4);
+
+                gba_cpu_arm_table[i](cpu,pipeline->execute.opcode);
+            }
         }
     }
 
@@ -389,11 +321,7 @@ void gba_cpu_execute(gba_cpu_t* cpu){
     }
     else{
         pipeline->execute = pipeline->decode;
-
-        // Segundo a ROM de teste branches.gba a fase de decodifição determina
-        // se o opcode buscado vai ser executado como ARM ou THUMB com base na flag T
         pipeline->decode = pipeline->fetch;
-        pipeline->decode.thumb = cpu->cpsr & gba_cpu_thumb_flag;
 
         cpu->irq_pending = cpu->gba->interrupt.irq_line;
 
@@ -416,8 +344,6 @@ void gba_cpu_execute(gba_cpu_t* cpu){
 
 
 void gba_cpu_reset(gba_cpu_t* cpu){
-    cpu->halted = false;
-
     memset(cpu->r8_r12,0x00,sizeof(cpu->r8_r12));
     memset(cpu->r13,0x00,sizeof(cpu->r13));
     memset(cpu->r14,0x00,sizeof(cpu->r14));
@@ -427,7 +353,21 @@ void gba_cpu_reset(gba_cpu_t* cpu){
 
     cpu->cpsr = gba_cpu_irq_flag | gba_cpu_fiq_flag | gba_cpu_supervisor_mode;
 
+    cpu->halted = false;
     cpu->irq_pending = false;
-
     cpu->idle_parallel_cycles = 0;
+
+    gba_cpu_pipeline_t* pipeline = &cpu->pipeline;
+
+    pipeline->execute.address = 0;
+    pipeline->execute.opcode = gba_cpu_read_word(cpu,pipeline->execute.address,gba_nonsequential_access | gba_code_access);
+
+    pipeline->decode.address = 4;
+    pipeline->decode.opcode = gba_cpu_read_word(cpu,pipeline->decode.address,gba_sequential_access | gba_code_access);
+
+    pipeline->fetch.address = 8;
+    pipeline->fetch.opcode = gba_cpu_read_word(cpu,pipeline->fetch.address,gba_sequential_access | gba_code_access);
+
+    pipeline->access = gba_sequential_access | gba_code_access;
+    cpu->r[15] = 8;
 }

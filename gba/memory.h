@@ -51,11 +51,18 @@ typedef struct _gba_memory_t {
 
     bool bus_locked;
     uint32_t iwram_bus;
-    gba_word_t bus;
+    uint32_t bus;
 
     gba_io_descriptor_t* io[0x304];
 
 } gba_memory_t;
+
+
+#define gba_memory_bus_byte(memory,address) (((memory)->bus & (((address) & 0x03) << 0x03)) & 0xFF)
+
+#define gba_memory_bus_halfword(memory,address) (((memory)->bus & (((address) & 0x02) << 0x03)) & 0xFFFF)
+
+#define gba_memory_bus_word(memory) ((memory)->bus)
 
 #ifdef __cplusplus
 extern "C" {
@@ -65,6 +72,11 @@ void gba_memory_init(gba_memory_t* memory,gba_t* gba);
 
 
 void gba_memory_init_io(gba_memory_t* memory);
+
+
+void gba_memory_access(gba_t* gba,int cycles);
+void gba_memory_rom_access(gba_t* gba,uint32_t address,uint8_t access,bool word);
+void gba_memory_sram_access(gba_t* gba,uint32_t address,uint8_t access);
 
 
 void gba_memory_write_byte(gba_memory_t* memory,uint8_t value,uint32_t address,uint8_t access);
@@ -77,18 +89,11 @@ void gba_memory_write_word(gba_memory_t* memory,uint32_t value,uint32_t address,
 uint32_t gba_memory_read_word(gba_memory_t* memory,uint32_t address,uint8_t access);
 
 
-
 void gba_memory_poke_byte(gba_memory_t* memory,uint8_t value,uint32_t address);
 uint8_t gba_memory_peek_byte(gba_memory_t* memory,uint32_t address);
-
 uint16_t gba_memory_peek_halfword(gba_memory_t* memory,uint32_t address);
-
 uint32_t gba_memory_peek_word(gba_memory_t* memory,uint32_t address);
 
-
-void gba_memory_access(gba_memory_t* memory,int cycles);
-void gba_memory_rom_access(gba_memory_t* memory,uint32_t address,uint8_t access,bool word);
-void gba_memory_sram_access(gba_memory_t* memory,uint32_t address,uint8_t access);
 
 void gba_memory_update_waitstate_table(gba_memory_t* memory);
 

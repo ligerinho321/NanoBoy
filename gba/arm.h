@@ -36,7 +36,6 @@ extern "C" {
 
 void gba_init_arm_table();
 
-void gba_cpu_arm_data_processing(gba_cpu_t* cpu,uint32_t opcode);
 void gba_cpu_arm_msr(gba_cpu_t* cpu,uint32_t opcode);
 void gba_cpu_arm_mrs(gba_cpu_t* cpu,uint32_t opcode);
 
@@ -49,7 +48,8 @@ void gba_cpu_arm_block_data_transfer(gba_cpu_t* cpu,uint32_t opcode);
 void gba_cpu_arm_halfword_data_transfer(gba_cpu_t* cpu,uint32_t opcode);
 
 void gba_cpu_arm_branch_exchange(gba_cpu_t* cpu,uint32_t opcode);
-void gba_cpu_arm_branch_and_branch_link(gba_cpu_t* cpu,uint32_t opcode);
+void gba_cpu_arm_branch(gba_cpu_t* cpu,uint32_t opcode);
+void gba_cpu_arm_branch_link(gba_cpu_t* cpu,uint32_t opcode);
 
 void gba_cpu_arm_swi(gba_cpu_t* cpu,uint32_t opcode);
 
