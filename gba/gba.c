@@ -438,6 +438,7 @@ void gba_reset(gba_t* gba){
     gba_boot_update(&gba->boot);
 
     gba->cycle = 0;
+    gba->next_event_cycle = UINT64_MAX;
 
     gba_schedule_reset(&gba->schedule);
 

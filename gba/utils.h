@@ -12,11 +12,20 @@
 #include <ctype.h>
 #include <time.h>
 
-
 #ifdef _WIN32
 #include <windows.h>
 #endif
-    
+
+#define gba_store16(src,dst,address) memcpy(dst + (address),&src,2)
+#define gba_load16(dst,src,address) memcpy(&dst,src + (address),2)
+
+#define gba_store32(src,dst,address) memcpy(dst + (address),&src,4)
+#define gba_load32(dst,src,address) memcpy(&dst,src + (address),4)
+
+#define gba_store64(src,dst,address) memcpy(dst + (address),&src,8)
+#define gba_load64(dst,src,address) memcpy(&dst,src + (address),8)
+
+
 #define gba_speed_step 0.25f
 #define gba_speed_min 1.0f
 #define gba_speed_max 15.0f

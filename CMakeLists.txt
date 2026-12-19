@@ -286,5 +286,5 @@ target_link_libraries(NanoBoy PRIVATE SDL2::SDL2)
 target_link_libraries(NanoBoy PRIVATE zstd::libzstd_shared)
 
 
-set(CMAKE_C_FLAGS_RELEASE "-O2 -DNDEBUG")
-set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")
+set(CMAKE_C_FLAGS_RELEASE "-O2 -g -fno-omit-frame-pointer -DNDEBUG")
+set(CMAKE_CXX_FLAGS_RELEASE "-O2 -g -fno-omit-frame-pointer -DNDEBUG")

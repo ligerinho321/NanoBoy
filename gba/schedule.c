@@ -117,6 +117,8 @@ void gba_schedule_add(gba_t* gba,uint8_t id,uint64_t cycle){
         schedule->pending = event;
         event->next = NULL;
     }
+
+    gba->next_event_cycle = schedule->pending->cycle;
 }
 
 void gba_schedule_remove(gba_t* gba,uint8_t id){
@@ -129,6 +131,13 @@ void gba_schedule_remove(gba_t* gba,uint8_t id){
         if(current->id == id){
             if(prev == NULL){
                 schedule->pending = current->next;
+
+                if(schedule->pending){
+                    gba->next_event_cycle = schedule->pending->cycle;
+                }
+                else{
+                    gba->next_event_cycle = UINT64_MAX;
+                }
             }
             else{
                 prev->next = current->next;

@@ -39,13 +39,23 @@ void gba_init_arm_table();
 void gba_cpu_arm_msr(gba_cpu_t* cpu,uint32_t opcode);
 void gba_cpu_arm_mrs(gba_cpu_t* cpu,uint32_t opcode);
 
-void gba_cpu_arm_multiply(gba_cpu_t* cpu,uint32_t opcode);
-void gba_cpu_arm_multiply_long(gba_cpu_t* cpu,uint32_t opcode);
+void gba_cpu_arm_mul(gba_cpu_t* cpu,uint32_t opcode);
+void gba_cpu_arm_mula(gba_cpu_t* cpu,uint32_t opcode);
+
+void gba_cpu_arm_mul_s(gba_cpu_t* cpu,uint32_t opcode);
+void gba_cpu_arm_mula_s(gba_cpu_t* cpu,uint32_t opcode);
+
+void gba_cpu_arm_umull(gba_cpu_t* cpu,uint32_t opcode);
+void gba_cpu_arm_umlal(gba_cpu_t* cpu,uint32_t opcode);
+void gba_cpu_arm_smull(gba_cpu_t* cpu,uint32_t opcode);
+void gba_cpu_arm_smlal(gba_cpu_t* cpu,uint32_t opcode);
+
+void gba_cpu_arm_umull_s(gba_cpu_t* cpu,uint32_t opcode);
+void gba_cpu_arm_umlal_s(gba_cpu_t* cpu,uint32_t opcode);
+void gba_cpu_arm_smull_s(gba_cpu_t* cpu,uint32_t opcode);
+void gba_cpu_arm_smlal_s(gba_cpu_t* cpu,uint32_t opcode);
 
 void gba_cpu_arm_single_data_swap(gba_cpu_t* cpu,uint32_t opcode);
-void gba_cpu_arm_single_data_transfer(gba_cpu_t* cpu,uint32_t opcode);
-void gba_cpu_arm_block_data_transfer(gba_cpu_t* cpu,uint32_t opcode);
-void gba_cpu_arm_halfword_data_transfer(gba_cpu_t* cpu,uint32_t opcode);
 
 void gba_cpu_arm_branch_exchange(gba_cpu_t* cpu,uint32_t opcode);
 void gba_cpu_arm_branch(gba_cpu_t* cpu,uint32_t opcode);

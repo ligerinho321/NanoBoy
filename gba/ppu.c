@@ -188,89 +188,91 @@ static void gba_ppu_render_bg_text(gba_ppu_t* ppu,uint8_t index){
     uint8_t ty = sy >> 3; // 0-63
     uint8_t start_y = sy & 7; // 0-7
     
-    int x = 0;
-
     map_base_address += (((ty >> 5) << wide) << 11) + ((ty & 31) << 6);
 
-    // 8bpp
+
+    static uint16_t buffer[gba_screen_width + 8] = {0};
+    
+    static uint16_t row_transparent[8] = {0x8000,0x8000,0x8000,0x8000,0x8000,0x8000,0x8000,0x8000};
+
+    uint16_t* out = start_x ? buffer : dst;
+
+    uint8_t n_tiles = (gba_screen_width + start_x + 7) >> 3;
+
     if(control->color_depth){
+        for(int t = 0; t < n_tiles; ++t, out += 8){
 
-        while(x < gba_screen_width){
-
-            uint32_t entry_address = map_base_address + ((tx >> 5) << 11) + ((tx & 31) << 1);
-
-            uint16_t entry = (ppu->vram[entry_address | 0x01] << 0x08) | (ppu->vram[entry_address | 0x00] << 0x00);
+            uint16_t entry; gba_load16(entry,ppu->vram,map_base_address + ((tx >> 5) << 11) + ((tx & 31) << 1));
+            
+            tx = (tx + 0x01) & (map_columns - 1);
 
             uint16_t tile_index = entry & 0x3FF;
-            bool horizontal_flip = (entry & 0x400) != 0;
-            bool vertical_flip = (entry & 0x800) != 0;
+            bool hf = (entry & 0x400) != 0;
+            bool vf = (entry & 0x800) != 0;
 
-            uint8_t y_offset = vertical_flip ? 7 - start_y : start_y;
+            uint8_t y_offset = start_y ^ (vf ? 0x07 : 0x00);
 
-            uint8_t* tile = ppu->vram + tile_base_address + (tile_index << 6) + (y_offset << 3);
+            uint64_t row; gba_load64(row,ppu->vram,tile_base_address + (tile_index << 6) + (y_offset << 3));
 
-            for(; start_x < 8 && x < gba_screen_width; ++start_x, ++x){
-
-                uint8_t x_offset = horizontal_flip ? 7 - start_x : start_x;
-
-                uint8_t color_index = tile[x_offset];
-
-                if(color_index > 0){
-                    
-                    uint32_t address = color_index << 0x01;
-
-                    *dst++ = (ppu->cram[address | 0x01] << 0x08) | (ppu->cram[address | 0x00] << 0x00);
-                }
-                else{
-                    *dst++ = 0x8000;
-                }
+            if(!row){
+                memcpy(out,row_transparent,16);
+                continue;
             }
 
-            tx = (tx + 1) & (map_columns - 1);
-            start_x = 0;
+            if(hf) row = __builtin_bswap64(row);
+
+            for(int x = 0; x < 8; ++x){
+                uint8_t color_index = row & 0xFF; row >>= 0x08;
+                if(color_index){
+                    gba_load16(out[x],ppu->cram,color_index << 0x01);
+                }
+                else{
+                    out[x] = 0x8000;
+                }
+            }
         }
     }
-    // 4bpp
     else{
-        while(x < gba_screen_width){
-                        
-            uint32_t entry_address = map_base_address + ((tx >> 5) << 11) + ((tx & 31) << 1);
+        for(int t = 0; t < n_tiles; ++t, out += 8){
 
-            uint16_t entry = (ppu->vram[entry_address | 0x01] << 0x08) | (ppu->vram[entry_address | 0x00] << 0x00);
+            uint16_t entry; gba_load16(entry,ppu->vram,map_base_address + ((tx >> 5) << 11) + ((tx & 31) << 1));
+            
+            tx = (tx + 0x01) & (map_columns - 1);
 
             uint16_t tile_index = entry & 0x3FF;
-            bool horizontal_flip = (entry & 0x400) != 0;
-            bool vertical_flip = (entry & 0x800) != 0;
+            bool hf = (entry & 0x400) != 0;
+            bool vf = (entry & 0x800) != 0;
 
-            uint8_t y_offset = vertical_flip ? 7 - start_y : start_y;
+            uint8_t y_offset = start_y ^ (vf ? 0x07 : 0x00);
 
-            uint8_t* tile = ppu->vram + tile_base_address + (tile_index << 5) + (y_offset << 2);
+            uint32_t row; gba_load32(row,ppu->vram,tile_base_address + (tile_index << 5) + (y_offset << 2));
 
-            uint8_t palette_address = ((entry >> 12) & 15) << 4;
-
-            for(; start_x < 8 && x < gba_screen_width; ++start_x, ++x){
-
-                uint8_t x_offset = horizontal_flip ? 7 - start_x : start_x;
-
-                uint8_t color_index = tile[x_offset >> 1];
-                color_index = (color_index >> ((x_offset & 1) ? 4 : 0)) & 15;
-
-                if(color_index > 0){
-                    
-                    uint32_t address = (palette_address | color_index) << 0x01;
-
-                    *dst++ = (ppu->cram[address | 0x01] << 0x08) | (ppu->cram[address | 0x00] << 0x00);
-                }
-                else{
-                    *dst++ = 0x8000;
-                }
+            if(!row){
+                memcpy(out,row_transparent,16);
+                continue;
             }
 
-            tx = (tx + 1) & (map_columns - 1);
-            start_x = 0;
+            if(hf){
+                row = __builtin_bswap32(row);
+                row = ((row & 0x0F0F0F0F) << 4) | ((row & 0xF0F0F0F0) >> 4);
+            }
+
+            uint16_t palette_address = ((entry >> 12) & 15) << 4;
+
+            for(int x = 0; x < 8; ++x){
+                uint8_t color_index = row & 0x0F; row >>= 0x04;
+                if(color_index){
+                    gba_load16(out[x],ppu->cram,(palette_address | color_index) << 0x01);
+                }
+                else{
+                    out[x] = 0x8000;
+                }
+            }
         }
     }
 
+    if(start_x) memcpy(dst,buffer + start_x,gba_screen_width * sizeof(uint16_t));
+    
     gba_ppu_bg_apply_mosaic_h(ppu,index);
 }
 
@@ -315,12 +317,7 @@ static void gba_ppu_render_bg_affine(gba_ppu_t* ppu,uint8_t index){
             uint8_t tile_index = base_map[row * columns + col];
             uint8_t color_index = base_tile[(tile_index << 6) | (y_start << 3) | x_start];
 
-            if(color_index > 0){
-                
-                uint32_t address = color_index << 0x01;
-
-                result = (ppu->cram[address | 0x01] << 0x08) | (ppu->cram[address | 0x00] << 0x00);
-            }
+            if(color_index) gba_load16(result,ppu->cram,color_index << 0x01);
         }
 
         *dst++ = result;
@@ -350,9 +347,8 @@ static void gba_ppu_render_bg_bitmap3(gba_ppu_t* ppu){
 
             fb += (py * 240) << 1;
 
-            for(int x = 0; x < gba_screen_width; ++x){
+            for(int x = 0; x < gba_screen_width; ++x, fb += 2){
                 *dst++ = (fb[0x01] << 0x08) | (fb[0x00] << 0x00);
-                fb += 2;
             }
         }
         else{
@@ -367,15 +363,13 @@ static void gba_ppu_render_bg_bitmap3(gba_ppu_t* ppu){
             int32_t px = src_x >> 8;
             int32_t py = src_y >> 8;
 
-            if((uint32_t)px < 240 && (uint32_t)py < 160){
-                
-                uint32_t address = (py * 240 + px) << 0x01;
+            uint32_t result = 0x8000;
 
-                *dst++ = (fb[address | 0x01] << 0x08) | (fb[address | 0x00] << 0x00);
+            if((uint32_t)px < 240 && (uint32_t)py < 160){
+                gba_load16(result,fb,(py * 240 + px) << 0x01);
             }
-            else{
-                *dst++ = 0x8000;
-            }
+
+            *dst++ = result;
         }
     }
 
@@ -405,10 +399,7 @@ static void gba_ppu_render_bg_bitmap4(gba_ppu_t* ppu){
 
             for(int x = 0; x < gba_screen_width; ++x){
                 uint32_t result = 0x8000;
-                if(*fb){
-                    uint32_t address = *fb << 0x01;
-                    result = (ppu->cram[address | 0x01] << 0x08) | (ppu->cram[address | 0x00] << 0x00);
-                }
+                if(*fb) gba_load16(result,ppu->cram,*fb << 0x01);
                 ++fb;
                 *dst++ = result;
             }
@@ -431,12 +422,7 @@ static void gba_ppu_render_bg_bitmap4(gba_ppu_t* ppu){
                 
                 uint8_t color_index = fb[py * 240 + px];
 
-                if(color_index > 0){
-                    
-                    uint32_t address = color_index << 0x01;
-
-                    result = (ppu->cram[address | 0x01] << 0x08) | (ppu->cram[address | 0x00] << 0x00);
-                }
+                if(color_index) gba_load16(result,ppu->cram,color_index << 0x01);
             }
 
             *dst++ = result;
@@ -467,9 +453,8 @@ static void gba_ppu_render_bg_bitmap5(gba_ppu_t* ppu){
             
             fb += (py * 160) << 1;
 
-            for(int x = 0; x < gba_screen_width; ++x){
+            for(int x = 0; x < gba_screen_width; ++x, fb += 2){
                 *dst++ = (fb[0x01] << 0x08) | (fb[0x00] << 0x00);
-                fb += 2;
             }
         }
         else{
@@ -484,15 +469,13 @@ static void gba_ppu_render_bg_bitmap5(gba_ppu_t* ppu){
             int32_t px = src_x >> 8;
             int32_t py = src_y >> 8;
 
-            if((uint32_t)px < 160 && (uint32_t)py < 128){
-                
-                uint32_t address = (py * 160 + px) << 0x01;
+            uint16_t result = 0x8000;
 
-                *dst++ = (fb[address | 0x01] << 0x08) | (fb[address | 0x00] << 0x00);
+            if((uint32_t)px < 160 && (uint32_t)py < 128){
+                gba_load16(result,fb,(py * 160 + px) << 0x01);
             }
-            else{
-                *dst++ = 0x8000;
-            }
+
+            *dst++ = result;
         }
     }
 
@@ -579,7 +562,7 @@ static inline void gba_ppu_obj_put_pixel(gba_ppu_t* ppu,int x,uint8_t palette_in
             if(color_index > 0){
                 uint32_t address = 0x200 | (palette_index << 0x05) | (color_index << 0x01);
 
-                pixel->color = (ppu->cram[address | 0x01] << 0x08) | (ppu->cram[address | 0x00] << 0x00);
+                gba_load16(pixel->color,ppu->cram,address);
 
                 pixel->opaque = true;
 
@@ -840,7 +823,7 @@ static void gba_ppu_merge_bitmap(gba_ppu_t* ppu){
 static void gba_ppu_merge_scanline(gba_ppu_t* ppu){
 
     uint16_t* pixel = ppu->screen + ppu->scanline * gba_screen_width;
-    uint16_t backdrop = (ppu->cram[0x01] << 0x08) | (ppu->cram[0x00] << 0x00);
+    uint16_t backdrop; gba_load16(backdrop,ppu->cram,0);
 
     gba_ppu_ev_t ev = {
         .a = (ppu->ev.a > 16) ? 16 : ppu->ev.a,
@@ -1185,7 +1168,18 @@ static inline uint8_t gba_ppu_read_lcd_status_lsb(gba_ppu_t* ppu){
 
 static inline void gba_ppu_write_lcd_status_msb(gba_ppu_t* ppu,uint8_t value){
     gba_ppu_lcd_status_t* status = &ppu->lcd_status;
-    status->lyc = value;
+
+    if(status->lyc != value){
+        
+        status->lyc = value;
+
+        if(ppu->scanline == status->lyc){
+            status->lyc_flag = true;
+            if(status->lyc_irq_enabled){
+                gba_interrupt_request(ppu->gba,gba_interrupt_lcd_lyc_flag,0);
+            }
+        }
+    }    
 }
 
 static inline uint8_t gba_ppu_read_lcd_status_msb(gba_ppu_t* ppu){

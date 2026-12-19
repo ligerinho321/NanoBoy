@@ -615,7 +615,7 @@ void gba_cpu_thumb_alu_mul(gba_cpu_t* cpu,uint16_t opcode){
 
     gba_multi_output_t output = gba_mul(cpu->r[rs],cpu->r[rd]);
 
-    while(output.cycles--) gba_cpu_idle_cycle(cpu);
+    gba_cpu_multiply_cycle(cpu,output.cycles);
 
     gba_cpu_set_flag(gba_cpu_zero_flag,!output.result);
     gba_cpu_set_flag(gba_cpu_negative_flag,emu_bit(output.result,31));
@@ -705,7 +705,7 @@ void gba_cpu_thumb_pc_relative_load(gba_cpu_t* cpu,uint16_t opcode){
     uint32_t address = (cpu->r[15] & ~2) + offset;
 
     // LDR Rd, [PC,#Imm]
-    cpu->r[rd] = gba_cpu_read_word(cpu,address,gba_nonsequential_access);
+    cpu->r[rd] = gba_cpu_read_word(cpu,address,false);
 
     gba_cpu_idle_cycle(cpu);
 }
@@ -716,7 +716,7 @@ void gba_cpu_thumb_store_with_register_offset_word(gba_cpu_t* cpu,uint16_t opcod
     uint8_t rb = (opcode >> 3) & 7;
     uint8_t rd = opcode & 7;
 
-    gba_cpu_write_word(cpu,cpu->r[rd],cpu->r[rb] + cpu->r[ro],gba_nonsequential_access);
+    gba_cpu_write_word(cpu,cpu->r[rd],cpu->r[rb] + cpu->r[ro],false);
 }
 
 void gba_cpu_thumb_store_with_register_offset_byte(gba_cpu_t* cpu,uint16_t opcode){
@@ -724,7 +724,7 @@ void gba_cpu_thumb_store_with_register_offset_byte(gba_cpu_t* cpu,uint16_t opcod
     uint8_t rb = (opcode >> 3) & 7;
     uint8_t rd = opcode & 7;
 
-    gba_cpu_write_byte(cpu,cpu->r[rd],cpu->r[rb] + cpu->r[ro],gba_nonsequential_access);
+    gba_cpu_write_byte(cpu,cpu->r[rd],cpu->r[rb] + cpu->r[ro],false);
 }
 
 void gba_cpu_thumb_load_with_register_offset_word(gba_cpu_t* cpu,uint16_t opcode){
@@ -732,7 +732,7 @@ void gba_cpu_thumb_load_with_register_offset_word(gba_cpu_t* cpu,uint16_t opcode
     uint8_t rb = (opcode >> 3) & 7;
     uint8_t rd = opcode & 7;
     
-    cpu->r[rd] = gba_cpu_read_word_rotate(cpu,cpu->r[rb] + cpu->r[ro],gba_nonsequential_access);
+    cpu->r[rd] = gba_cpu_read_word_rotate(cpu,cpu->r[rb] + cpu->r[ro],false);
 
     gba_cpu_idle_cycle(cpu);
 }
@@ -742,7 +742,7 @@ void gba_cpu_thumb_load_with_register_offset_byte(gba_cpu_t* cpu,uint16_t opcode
     uint8_t rb = (opcode >> 3) & 7;
     uint8_t rd = opcode & 7;
 
-    cpu->r[rd] = gba_cpu_read_byte(cpu,cpu->r[rb] + cpu->r[ro],gba_nonsequential_access);
+    cpu->r[rd] = gba_cpu_read_byte(cpu,cpu->r[rb] + cpu->r[ro],false);
 
     gba_cpu_idle_cycle(cpu);
 }
@@ -753,7 +753,7 @@ void gba_cpu_thumb_store_unsigned_halfword(gba_cpu_t* cpu,uint16_t opcode){
     uint8_t rb = (opcode >> 3) & 7;
     uint8_t rd = opcode & 7;
 
-    gba_cpu_write_halfword(cpu,cpu->r[rd],cpu->r[rb] + cpu->r[ro],gba_nonsequential_access);
+    gba_cpu_write_halfword(cpu,cpu->r[rd],cpu->r[rb] + cpu->r[ro],false);
 }
 
 void gba_cpu_thumb_load_signed_byte(gba_cpu_t* cpu,uint16_t opcode){
@@ -761,7 +761,7 @@ void gba_cpu_thumb_load_signed_byte(gba_cpu_t* cpu,uint16_t opcode){
     uint8_t rb = (opcode >> 3) & 7;
     uint8_t rd = opcode & 7;
 
-    cpu->r[rd] = gba_cpu_read_signed_byte(cpu,cpu->r[rb] + cpu->r[ro],gba_nonsequential_access);
+    cpu->r[rd] = gba_cpu_read_signed_byte(cpu,cpu->r[rb] + cpu->r[ro],false);
 
     gba_cpu_idle_cycle(cpu);
 }
@@ -771,7 +771,7 @@ void gba_cpu_thumb_load_unsigned_halfword(gba_cpu_t* cpu,uint16_t opcode){
     uint8_t rb = (opcode >> 3) & 7;
     uint8_t rd = opcode & 7;
 
-    cpu->r[rd] = gba_cpu_read_halfword_rotate(cpu,cpu->r[rb] + cpu->r[ro],gba_nonsequential_access);
+    cpu->r[rd] = gba_cpu_read_halfword_rotate(cpu,cpu->r[rb] + cpu->r[ro],false);
 
     gba_cpu_idle_cycle(cpu);
 }
@@ -781,7 +781,7 @@ void gba_cpu_thumb_load_signed_halfword(gba_cpu_t* cpu,uint16_t opcode){
     uint8_t rb = (opcode >> 3) & 7;
     uint8_t rd = opcode & 7;
 
-    cpu->r[rd] = gba_cpu_read_signed_halfword(cpu,cpu->r[rb] + cpu->r[ro],gba_nonsequential_access);
+    cpu->r[rd] = gba_cpu_read_signed_halfword(cpu,cpu->r[rb] + cpu->r[ro],false);
 
     gba_cpu_idle_cycle(cpu);
 }
@@ -792,7 +792,7 @@ void gba_cpu_thumb_store_with_immediate_offset_word(gba_cpu_t* cpu,uint16_t opco
     uint8_t rb = (opcode >> 3) & 7;
     uint8_t rd = opcode & 7;
 
-    gba_cpu_write_word(cpu,cpu->r[rd],cpu->r[rb] + (offset << 2),gba_nonsequential_access);
+    gba_cpu_write_word(cpu,cpu->r[rd],cpu->r[rb] + (offset << 2),false);
 }
 
 void gba_cpu_thumb_load_with_immediate_offset_word(gba_cpu_t* cpu,uint16_t opcode){
@@ -800,7 +800,7 @@ void gba_cpu_thumb_load_with_immediate_offset_word(gba_cpu_t* cpu,uint16_t opcod
     uint8_t rb = (opcode >> 3) & 7;
     uint8_t rd = opcode & 7;
 
-    cpu->r[rd] = gba_cpu_read_word_rotate(cpu,cpu->r[rb] + (offset << 2),gba_nonsequential_access);
+    cpu->r[rd] = gba_cpu_read_word_rotate(cpu,cpu->r[rb] + (offset << 2),false);
     
     gba_cpu_idle_cycle(cpu);
 }
@@ -810,7 +810,7 @@ void gba_cpu_thumb_store_with_immediate_offset_byte(gba_cpu_t* cpu,uint16_t opco
     uint8_t rb = (opcode >> 3) & 7;
     uint8_t rd = opcode & 7;
 
-    gba_cpu_write_byte(cpu,cpu->r[rd],cpu->r[rb] + offset,gba_nonsequential_access);
+    gba_cpu_write_byte(cpu,cpu->r[rd],cpu->r[rb] + offset,false);
 }
 
 void gba_cpu_thumb_load_with_immediate_offset_byte(gba_cpu_t* cpu,uint16_t opcode){
@@ -818,7 +818,7 @@ void gba_cpu_thumb_load_with_immediate_offset_byte(gba_cpu_t* cpu,uint16_t opcod
     uint8_t rb = (opcode >> 3) & 7;
     uint8_t rd = opcode & 7;
 
-    cpu->r[rd] = gba_cpu_read_byte(cpu,cpu->r[rb] + offset,gba_nonsequential_access);
+    cpu->r[rd] = gba_cpu_read_byte(cpu,cpu->r[rb] + offset,false);
 
     gba_cpu_idle_cycle(cpu);
 }
@@ -829,7 +829,7 @@ void gba_cpu_thumb_load_halfword(gba_cpu_t* cpu,uint16_t opcode){
     uint8_t rb = (opcode >> 3) & 7;
     uint8_t rd = opcode & 7;
 
-    cpu->r[rd] = gba_cpu_read_halfword_rotate(cpu,cpu->r[rb] + offset,gba_nonsequential_access);
+    cpu->r[rd] = gba_cpu_read_halfword_rotate(cpu,cpu->r[rb] + offset,false);
 
     gba_cpu_idle_cycle(cpu);
 }
@@ -839,14 +839,14 @@ void gba_cpu_thumb_store_halfword(gba_cpu_t* cpu,uint16_t opcode){
     uint8_t rb = (opcode >> 3) & 7;
     uint8_t rd = opcode & 7;
 
-    gba_cpu_write_halfword(cpu,cpu->r[rd],cpu->r[rb] + offset,gba_nonsequential_access);
+    gba_cpu_write_halfword(cpu,cpu->r[rd],cpu->r[rb] + offset,false);
 }
 
 void gba_cpu_thumb_sp_relative_load(gba_cpu_t* cpu,uint16_t opcode){
     uint8_t rd = (opcode >> 8) & 7;
     uint32_t offset = (opcode & 0xFF) << 2;
 
-    cpu->r[rd] = gba_cpu_read_word_rotate(cpu,cpu->r[13] + offset,gba_nonsequential_access);
+    cpu->r[rd] = gba_cpu_read_word_rotate(cpu,cpu->r[13] + offset,false);
     
     gba_cpu_idle_cycle(cpu);
 }
@@ -855,7 +855,7 @@ void gba_cpu_thumb_sp_relative_store(gba_cpu_t* cpu,uint16_t opcode){
     uint8_t rd = (opcode >> 8) & 7;
     uint32_t offset = (opcode & 0xFF) << 2;
 
-    gba_cpu_write_word(cpu,cpu->r[rd],cpu->r[13] + offset,gba_nonsequential_access);
+    gba_cpu_write_word(cpu,cpu->r[rd],cpu->r[13] + offset,false);
 }
 
 
@@ -892,7 +892,7 @@ void gba_cpu_thumb_push_registers(gba_cpu_t* cpu,uint16_t opcode){
         cpu->r[13] -= 64;
         // Whenever R15 is stored to memory the stored value is the address of the STM
         // instruction plus 6.
-        gba_cpu_write_word(cpu,cpu->r[15] + 2,cpu->r[13],gba_nonsequential_access);
+        gba_cpu_write_word(cpu,cpu->r[15] + 2,cpu->r[13],false);
         return;
     }
 
@@ -903,12 +903,12 @@ void gba_cpu_thumb_push_registers(gba_cpu_t* cpu,uint16_t opcode){
     uint32_t address = cpu->r[13];
 
     int i = __builtin_ctz(list); list &= list - 1;
-    gba_cpu_write_word(cpu,cpu->r[i],address,gba_nonsequential_access);
+    gba_cpu_write_word(cpu,cpu->r[i],address,false);
     address += 4;
 
     while(list){
         i = __builtin_ctz(list); list &= list - 1;
-        gba_cpu_write_word(cpu,cpu->r[i],address,gba_sequential_access);
+        gba_cpu_write_word(cpu,cpu->r[i],address,true);
         address += 4;
     }
 }
@@ -922,16 +922,16 @@ void gba_cpu_thumb_push_registers_ex(gba_cpu_t* cpu,uint16_t opcode){
 
     uint32_t address = cpu->r[13];
 
-    uint8_t access = gba_nonsequential_access;
+    bool sequential = false;
 
     while(list){
         int i = __builtin_ctz(list); list &= list - 1;
-        gba_cpu_write_word(cpu,cpu->r[i],address,access);
+        gba_cpu_write_word(cpu,cpu->r[i],address,sequential);
         address += 4;
-        access = gba_sequential_access;
+        sequential = true;
     }
 
-    gba_cpu_write_word(cpu,cpu->r[14],address,access);
+    gba_cpu_write_word(cpu,cpu->r[14],address,sequential);
 }
 
 void gba_cpu_thumb_pop_registers(gba_cpu_t* cpu,uint16_t opcode){
@@ -939,7 +939,7 @@ void gba_cpu_thumb_pop_registers(gba_cpu_t* cpu,uint16_t opcode){
 
     // Empty Rlist: R15 loaded/stored (ARMv4 only), and Rb=Rb+40h (ARMv4-v5).
     if(!list){
-        cpu->r[15] = gba_cpu_read_word(cpu,cpu->r[13],gba_nonsequential_access);
+        cpu->r[15] = gba_cpu_read_word(cpu,cpu->r[13],false);
 
         cpu->r[13] += 64;
 
@@ -956,12 +956,12 @@ void gba_cpu_thumb_pop_registers(gba_cpu_t* cpu,uint16_t opcode){
     cpu->r[13] += bytes;
 
     int i = __builtin_ctz(list); list &= list - 1;
-    cpu->r[i] = gba_cpu_read_word(cpu,address,gba_nonsequential_access);
+    cpu->r[i] = gba_cpu_read_word(cpu,address,false);
     address += 4;
 
     while(list){
         i = __builtin_ctz(list); list &= list - 1;
-        cpu->r[i] = gba_cpu_read_word(cpu,address,gba_sequential_access);
+        cpu->r[i] = gba_cpu_read_word(cpu,address,true);
         address += 4;
     }
 
@@ -977,16 +977,16 @@ void gba_cpu_thumb_pop_registers_ex(gba_cpu_t* cpu,uint16_t opcode){
 
     cpu->r[13] += bytes;
 
-    uint8_t access = gba_nonsequential_access;
+    bool sequential = false;
 
     while(list){
         int i = __builtin_ctz(list); list &= list - 1;
-        cpu->r[i] = gba_cpu_read_word(cpu,address,access);
+        cpu->r[i] = gba_cpu_read_word(cpu,address,sequential);
         address += 4;
-        access = gba_sequential_access;
+        sequential = true;
     }
 
-    cpu->r[15] = gba_cpu_read_word(cpu,address,access);
+    cpu->r[15] = gba_cpu_read_word(cpu,address,sequential);
 
     gba_cpu_idle_cycle(cpu);
 
@@ -1000,7 +1000,7 @@ void gba_cpu_thumb_multiple_load(gba_cpu_t* cpu,uint16_t opcode){
 
     // Empty Rlist: R15 loaded/stored (ARMv4 only), and Rb=Rb+40h (ARMv4-v5).
     if(!list){
-        cpu->r[15] = gba_cpu_read_word(cpu,cpu->r[rb],gba_nonsequential_access);
+        cpu->r[15] = gba_cpu_read_word(cpu,cpu->r[rb],false);
 
         gba_cpu_idle_cycle(cpu);
 
@@ -1019,12 +1019,12 @@ void gba_cpu_thumb_multiple_load(gba_cpu_t* cpu,uint16_t opcode){
     cpu->r[rb] += bytes;
 
     int i = __builtin_ctz(list); list &= list - 1;
-    cpu->r[i] = gba_cpu_read_word(cpu,address,gba_nonsequential_access);
+    cpu->r[i] = gba_cpu_read_word(cpu,address,false);
     address += 4;
 
     while(list){
         i = __builtin_ctz(list); list &= list - 1;
-        cpu->r[i] = gba_cpu_read_word(cpu,address,gba_sequential_access);
+        cpu->r[i] = gba_cpu_read_word(cpu,address,true);
         address += 4;
     }
 
@@ -1039,7 +1039,7 @@ void gba_cpu_thumb_multiple_store(gba_cpu_t* cpu,uint16_t opcode){
     if(!list){
         // Whenever R15 is stored to memory the stored value is the address of the STM
         // instruction plus 6.
-        gba_cpu_write_word(cpu,cpu->r[15] + 2,cpu->r[rb],gba_nonsequential_access);
+        gba_cpu_write_word(cpu,cpu->r[15] + 2,cpu->r[rb],false);
 
         cpu->r[rb] += 64;
 
@@ -1051,14 +1051,14 @@ void gba_cpu_thumb_multiple_store(gba_cpu_t* cpu,uint16_t opcode){
     uint32_t bytes = __builtin_popcount(list) * 4;
 
     int i = __builtin_ctz(list); list &= list - 1;
-    gba_cpu_write_word(cpu,cpu->r[i],address,gba_nonsequential_access);
+    gba_cpu_write_word(cpu,cpu->r[i],address,false);
     address += 4;
 
     cpu->r[rb] += bytes;
 
     while(list){
         i = __builtin_ctz(list); list &= list - 1;
-        gba_cpu_write_word(cpu,cpu->r[i],address,gba_sequential_access);
+        gba_cpu_write_word(cpu,cpu->r[i],address,true);
         address += 4;
     }
 }

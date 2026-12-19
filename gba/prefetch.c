@@ -3,8 +3,6 @@
 
 void gba_prefetch_init(gba_prefetch_t* prefetch,gba_t* gba){
     prefetch->gba = gba;
-    prefetch->enabled = &gba->memory.waitstate_control.prefetch_enabled;
-    prefetch->waitstate_table = gba->memory.waitstate_table;
 }
 
 
@@ -38,16 +36,24 @@ void gba_prefetch_clock(gba_prefetch_t* prefetch,int cycles){
                 //The Prefetch can store a maximum of 8 16bits values.
                 if(++prefetch->length >= 8){
                     prefetch->full = true;
-                    return;
+                    break;
                 }
             }
 
-            if(!*prefetch->enabled || !cycles) break;
+            if(!prefetch->enabled || !cycles) break;
         }
         else{
             prefetch->countdown -= cycles;
             break;
         }
+    }
+}
+
+
+void gba_prefetch_force_nonsequential(gba_t* gba,uint32_t address){
+    gba_prefetch_t* prefetch  = &gba->prefetch;
+    if(address == prefetch->head && !prefetch->clocked){
+        prefetch->sequential = false;
     }
 }
 
@@ -69,21 +75,16 @@ static inline uint8_t gba_prefetch_read_halfword(gba_prefetch_t* prefetch){
 }
 
 
-void gba_prefetch_force_nonsequential(gba_t* gba,uint32_t address){
-    gba_prefetch_t* prefetch  = &gba->prefetch;
-    if(address == prefetch->head && !prefetch->clocked){
-        prefetch->sequential = false;
-    }
-}
+static inline __attribute__((always_inline))
+void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,bool sequential,bool word){
 
-
-void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t access,bool word){
+    uint8_t cycles = 0;
 
     if(!(address & 0x1FFFF)){
-        access &= ~gba_sequential_access;
+        sequential = false;
 
-        if(prefetch->head > 0 && gba_prefetch_reset(prefetch)){
-            gba_add_cycles(prefetch->gba,1);
+        if(prefetch->head > 0){
+            cycles += gba_prefetch_reset(prefetch);
         }
     }
     else if(prefetch->full && prefetch->length == 0){
@@ -92,11 +93,8 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
         prefetch->sequential = false;
     }
 
-    if(*prefetch->enabled){
-
+    if(prefetch->enabled){
         if(address != prefetch->head){
-
-            uint8_t cycles = 0;
 
             if(prefetch->head > 0){
                 cycles += gba_prefetch_reset(prefetch);
@@ -109,45 +107,33 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
 
             if(word) cycles += gba_prefetch_read_halfword(prefetch);
 
-            gba_add_cycles(prefetch->gba,cycles);
-
-            return;
+            goto end;
         }
         else if(prefetch->length == 0){
 
-            uint8_t cycles = gba_prefetch_read_halfword(prefetch);
+            cycles += gba_prefetch_read_halfword(prefetch);
 
             if(word) cycles += gba_prefetch_read_halfword(prefetch);
 
-            gba_add_cycles(prefetch->gba,cycles);
-
-            return;
+            goto end;
         }
     }
-    else{
-        if(prefetch->length == 0){
+    else if(prefetch->length == 0){
             
-            if(prefetch->countdown == 0){
-                uint8_t page = (address >> 24) & 7;
+        if(prefetch->countdown == 0){
+            uint8_t page = (address >> 24) & 7;
 
-                uint8_t cycles = prefetch->waitstate_table[page][access & gba_sequential_access];
+            cycles += prefetch->waitstate_table[page][sequential];
 
-                if(word) cycles += prefetch->waitstate_table[page][gba_sequential_access];
-
-                gba_add_cycles(prefetch->gba,cycles);
-
-                return;
-            }
-            else{
-                uint8_t cycles = gba_prefetch_read_halfword(prefetch);
-
-                if(word) cycles += prefetch->waitstate_table[(address >> 24) & 7][access & gba_sequential_access];
-
-                gba_add_cycles(prefetch->gba,cycles);
-
-                return;
-            }
+            if(word) cycles += prefetch->waitstate_table[page][1];
         }
+        else{
+            cycles += gba_prefetch_read_halfword(prefetch);
+
+            if(word) cycles += prefetch->waitstate_table[(address >> 24) & 7][sequential];
+        }
+
+        goto end;
     }
 
     prefetch->head += 2;
@@ -159,33 +145,47 @@ void gba_prefetch_access(gba_prefetch_t* prefetch,uint32_t address,uint8_t acces
             prefetch->head += 2;
             --prefetch->length;
 
-            gba_add_cycles(prefetch->gba,1);
+            cycles += 1;
             
             if(gba_prefetch_need_clock(prefetch)){
                 gba_prefetch_clock(prefetch,1);
             }
         }
         else{
-            if(*prefetch->enabled || prefetch->countdown){
-                gba_add_cycles(prefetch->gba,gba_prefetch_read_halfword(prefetch));
+            if(prefetch->enabled || prefetch->countdown){
+                cycles += gba_prefetch_read_halfword(prefetch);
             }
             else{
-                gba_add_cycles(prefetch->gba,prefetch->waitstate_table[(address >> 24) & 7][access & gba_sequential_access]);
+                cycles += prefetch->waitstate_table[(address >> 24) & 7][sequential];
             }
         }
     }
     else{
-        gba_add_cycles(prefetch->gba,1);
+        cycles += 1;
 
         if(gba_prefetch_need_clock(prefetch)){
             gba_prefetch_clock(prefetch,1);
         }
     }
+
+    end:
+    gba_add_cycles(prefetch->gba,cycles);
+}
+
+
+void gba_prefetch_halfword_access(gba_prefetch_t* prefetch,uint32_t address,bool sequential){
+    gba_prefetch_access(prefetch,address & ~0x01,sequential,false);
+}
+
+void gba_prefetch_word_access(gba_prefetch_t* prefetch,uint32_t address,bool sequential){
+    gba_prefetch_access(prefetch,address & ~0x03,sequential,true);
 }
 
 
 bool gba_prefetch_reset(gba_prefetch_t* prefetch){
+    
     bool penalty = prefetch->countdown == 1;
+    
     prefetch->head = 0;
     prefetch->tail = 0;
     prefetch->length = 0;
@@ -193,5 +193,6 @@ bool gba_prefetch_reset(gba_prefetch_t* prefetch){
     prefetch->clocked = false;
     prefetch->sequential = false;
     prefetch->countdown = 0;
+
     return penalty;
 }

@@ -4,13 +4,13 @@ void input_profile_t::init(const char** _names,int _count){
     names = _names;
     count = _count;
 
-    keyboard_bindings = new SDL_Scancode[count];
-    temp_keyboard_bindings = new SDL_Scancode[count];
-    keyboard_bindings_state = new binding_state_t[count];
+    keyboard_bindings = new SDL_Scancode[count]{};
+    temp_keyboard_bindings = new SDL_Scancode[count]{};
+    keyboard_bindings_state = new binding_state_t[count]{};
 
-    controller_bindings = new controller_binding_t[count];
-    temp_controller_bindings = new controller_binding_t[count];
-    controller_bindings_state = new binding_state_t[count];
+    controller_bindings = new controller_binding_t[count]{};
+    temp_controller_bindings = new controller_binding_t[count]{};
+    controller_bindings_state = new binding_state_t[count]{};
 }
 
 void input_profile_t::uninit(){
@@ -380,7 +380,7 @@ void input_settings_t::render_profile(input_profile_t* profile){
 
             controller_binding_t& controller_binding = profile->temp_controller_bindings[i];
 
-            const char* label = "";
+            const char* label = nullptr;
 
             switch(controller_binding.type){
                 case controller_binding_button:{
@@ -392,6 +392,8 @@ void input_settings_t::render_profile(input_profile_t* profile){
                     break;
                 }
             }
+
+            if(!label) label = "";
 
             if(ImGui::Button(label,button_size)){
 

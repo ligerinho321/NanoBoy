@@ -39,24 +39,26 @@ typedef struct _gba_t {
     gba_serial_t serial;
     gba_cartridge_t cartridge;
     gba_boot_t boot;
+
     gba_schedule_t schedule;
 
     frame_timer_t frame_timer;
     gba_breakpoint_manager_t breakpoint_manager;
     
     uint64_t cycle;
+    uint64_t next_event_cycle;
 
     gba_io_descriptor_t register_descriptor;
 } gba_t;
 
 
-#define gba_add_cycles(gba,cycles){                                 \
-    uint64_t next_cycle = (gba)->cycle + cycles;                    \
-    gba_schedule_t* schedule = &(gba)->schedule;                    \
-    if(__builtin_expect(next_cycle >= schedule->pending->cycle,0)){ \
-        gba_schedule_clock(schedule,next_cycle);                    \
-    }                                                               \
-    (gba)->cycle = next_cycle;                                      \
+#define gba_add_cycles(gba,cycles){                                  \
+    gba_t* _gba = gba;                                               \
+    uint64_t next_cycle = _gba->cycle + cycles;                      \
+    if(__builtin_expect(next_cycle >= _gba->next_event_cycle,0)){    \
+        gba_schedule_clock(&_gba->schedule,next_cycle);              \
+    }                                                                \
+    _gba->cycle = next_cycle;                                        \
 }
 
 #ifdef __cplusplus

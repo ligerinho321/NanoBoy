@@ -102,7 +102,7 @@ typedef struct _gba_cpu_instruction_data_t {
 
 typedef struct _gba_cpu_pipeline_t {
     bool reload;
-    uint8_t access;
+    bool sequential;
     gba_cpu_instruction_data_t fetch;
     gba_cpu_instruction_data_t decode;
     gba_cpu_instruction_data_t execute;
@@ -224,20 +224,24 @@ extern "C" {
 
 void gba_cpu_init(gba_cpu_t* cpu,gba_t* gba);
 
+uint8_t gba_cpu_multiply_cycles(uint32_t multiplier,bool sign);
+
 void gba_cpu_idle_cycle(gba_cpu_t* cpu);
+void gba_cpu_multiply_cycle(gba_cpu_t* cpu,uint8_t cycles);
+void gba_cpu_halt_cycle(gba_cpu_t* cpu);
 
-void gba_cpu_write_byte(gba_cpu_t* cpu,uint8_t value,uint32_t address,uint8_t access);
-uint8_t gba_cpu_read_byte(gba_cpu_t* cpu,uint32_t address,uint8_t access);
-uint32_t gba_cpu_read_signed_byte(gba_cpu_t* cpu,uint32_t address,uint8_t access);
+void gba_cpu_write_byte(gba_cpu_t* cpu,uint8_t value,uint32_t address,bool sequential);
+uint8_t gba_cpu_read_byte(gba_cpu_t* cpu,uint32_t address,bool sequential);
+uint32_t gba_cpu_read_signed_byte(gba_cpu_t* cpu,uint32_t address,bool sequential);
 
-void gba_cpu_write_halfword(gba_cpu_t* cpu,uint16_t value,uint32_t address,uint8_t access);
-uint16_t gba_cpu_read_halfword(gba_cpu_t* cpu,uint32_t address,uint8_t access);
-uint32_t gba_cpu_read_halfword_rotate(gba_cpu_t* cpu,uint32_t address,uint8_t access);
-uint32_t gba_cpu_read_signed_halfword(gba_cpu_t* cpu,uint32_t address,uint8_t access);
+void gba_cpu_write_halfword(gba_cpu_t* cpu,uint16_t value,uint32_t address,bool sequential);
+uint16_t gba_cpu_read_halfword(gba_cpu_t* cpu,uint32_t address,bool sequential);
+uint32_t gba_cpu_read_halfword_rotate(gba_cpu_t* cpu,uint32_t address,bool sequential);
+uint32_t gba_cpu_read_signed_halfword(gba_cpu_t* cpu,uint32_t address,bool sequential);
 
-void gba_cpu_write_word(gba_cpu_t* cpu,uint32_t value,uint32_t address,uint8_t access);
-uint32_t gba_cpu_read_word(gba_cpu_t* cpu,uint32_t address,uint8_t access);
-uint32_t gba_cpu_read_word_rotate(gba_cpu_t* cpu,uint32_t address,uint8_t access);
+void gba_cpu_write_word(gba_cpu_t* cpu,uint32_t value,uint32_t address,bool sequential);
+uint32_t gba_cpu_read_word(gba_cpu_t* cpu,uint32_t address,bool sequential);
+uint32_t gba_cpu_read_word_rotate(gba_cpu_t* cpu,uint32_t address,bool sequential);
 
 
 void gba_cpu_set_cpsr(gba_cpu_t* cpu,uint32_t value);

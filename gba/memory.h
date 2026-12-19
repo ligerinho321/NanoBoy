@@ -2,13 +2,6 @@
 
 #include "utils.h"
 
-typedef enum _gba_memory_access_t {    
-    gba_nonsequential_access = 0x00,
-    gba_sequential_access    = 0x01,
-    gba_code_access          = 0x04,
-    gba_dma_access           = 0x08,
-} gba_memory_access_t;
-
 typedef struct _gba_waitstate_control_t {
     uint8_t ws_sram;
     
@@ -58,9 +51,9 @@ typedef struct _gba_memory_t {
 } gba_memory_t;
 
 
-#define gba_memory_bus_byte(memory,address) (((memory)->bus & (((address) & 0x03) << 0x03)) & 0xFF)
+#define gba_memory_bus_byte(memory,address) (((memory)->bus >> (((address) & 0x03) << 0x03)) & 0xFF)
 
-#define gba_memory_bus_halfword(memory,address) (((memory)->bus & (((address) & 0x02) << 0x03)) & 0xFFFF)
+#define gba_memory_bus_halfword(memory,address) (((memory)->bus >> (((address) & 0x02) << 0x03)) & 0xFFFF)
 
 #define gba_memory_bus_word(memory) ((memory)->bus)
 
@@ -74,20 +67,17 @@ void gba_memory_init(gba_memory_t* memory,gba_t* gba);
 void gba_memory_init_io(gba_memory_t* memory);
 
 
-void gba_memory_access(gba_t* gba,int cycles);
-void gba_memory_rom_access(gba_t* gba,uint32_t address,uint8_t access,bool word);
-void gba_memory_sram_access(gba_t* gba,uint32_t address,uint8_t access);
+void gba_memory_write_byte(gba_memory_t* memory,uint8_t value,uint32_t address,bool sequential);
+uint8_t gba_memory_read_byte(gba_memory_t* memory,uint32_t address,bool sequential);
 
+void gba_memory_write_halfword(gba_memory_t* memory,uint16_t value,uint32_t address,bool sequential);
+uint16_t gba_memory_read_halfword(gba_memory_t* memory,uint32_t address,bool sequential);
 
-void gba_memory_write_byte(gba_memory_t* memory,uint8_t value,uint32_t address,uint8_t access);
-uint8_t gba_memory_read_byte(gba_memory_t* memory,uint32_t address,uint8_t access);
+void gba_memory_write_word(gba_memory_t* memory,uint32_t value,uint32_t address,bool sequential);
+uint32_t gba_memory_read_word(gba_memory_t* memory,uint32_t address,bool sequential);
 
-void gba_memory_write_halfword(gba_memory_t* memory,uint16_t value,uint32_t address,uint8_t access);
-uint16_t gba_memory_read_halfword(gba_memory_t* memory,uint32_t address,uint8_t access);
-
-void gba_memory_write_word(gba_memory_t* memory,uint32_t value,uint32_t address,uint8_t access);
-uint32_t gba_memory_read_word(gba_memory_t* memory,uint32_t address,uint8_t access);
-
+uint16_t gba_memory_fetch_halfword(gba_memory_t* memory,uint32_t address,bool sequential);
+uint32_t gba_memory_fetch_word(gba_memory_t* memory,uint32_t address,bool sequential);
 
 void gba_memory_poke_byte(gba_memory_t* memory,uint8_t value,uint32_t address);
 uint8_t gba_memory_peek_byte(gba_memory_t* memory,uint32_t address);
